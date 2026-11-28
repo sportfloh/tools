@@ -21,6 +21,11 @@ pub(crate) fn normalize_import_line(line: &str) -> Option<String> {
     }
     let (date_part, time_part) = line.split_once(' ')?;
     let (hms, frac) = time_part.split_once('.').unwrap_or((time_part, "000"));
+    // Digits only: `Date` rejects anything else anyway, and the byte slice
+    // below is then always on a character boundary.
+    if !frac.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
     let ms_str = format!("{:0<3}", frac);
     let ms_part = &ms_str[..ms_str.len().min(3)];
     Some(format!("{date_part}T{hms}.{ms_part}"))
