@@ -282,10 +282,10 @@ To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 
 | Crate | Version | Role |
 |-------|---------|------|
-| `leptos` | 0.8.21 (CSR) | Reactive UI framework (0.9 is still beta — stay on 0.8) |
+| `leptos` | 0.8.23 (CSR) | Reactive UI framework (0.9 is still a release candidate — stay on 0.8) |
 | `rexie` | 0.6.2 | IndexedDB async wrapper |
-| `serde` / `serde_json` | 1.0.229 / 1.0.151 | Serialisation |
-| `wasm-bindgen` / `js-sys` / `web-sys` | 0.2.129 / 0.3.106 / 0.3.106 | WASM ↔ JS bridge |
+| `serde` / `serde_json` | 1.0.229 / 1.0.154 | Serialisation |
+| `wasm-bindgen` / `js-sys` / `web-sys` | 0.2.130 / 0.3.107 / 0.3.107 | WASM ↔ JS bridge |
 | `wasm-bindgen-futures` | 0.4 | Await JS Promises from async Rust (used for Geolocation) |
 | `futures` | 0.3 | `join_all` to issue many IDB requests in one transaction without awaiting each (trackit) |
 | `unicode-segmentation` | 1 | Grapheme counting (tech-event-announce) |
@@ -294,8 +294,8 @@ Upgrade everything with `cargo upgrade` (cargo-edit; skips pre-releases) followe
 `cargo update`, then run fmt / clippy / native + WASM tests. GitHub Actions and crates are
 also bumped weekly by Dependabot (`.github/dependabot.yml`).
 
-Tooling versions (installed by the SessionStart hook in web sessions): trunk 0.21.14,
-wasm-pack 0.15.0, ast-grep 0.45, fd 9, ripgrep 14, sem 0.25, weave 0.5.
+Tooling versions (installed by the SessionStart hook in web sessions): trunk 0.22.2,
+wasm-pack 0.15.1, ast-grep 0.45, fd 9, ripgrep 14, sem 0.25, weave 0.5.
 
 trunk and wasm-pack are **pinned** in three places that must stay in sync: `TRUNK_VERSION` in
 `.github/workflows/deploy.yml`, `WASM_PACK_VERSION` in `.github/workflows/ci.yml` (both downloaded
@@ -400,7 +400,8 @@ Each tool's `index.html` → `manifest.json` + `public/icon.svg` (per tool) and
 Service worker (`tools/_shared/service-worker.js`), cache `<tool>-v4`:
 - **navigation**: network-first, cached page as offline fallback (query string ignored, so
   `?add=` links work offline);
-- **hashed Trunk assets** (`name-<1–16 hex>.js / _bg.wasm / .css`; Trunk does not zero-pad the hash): cache-first;
+- **hashed Trunk assets** (`name-<1–16 hex>.js / _bg.wasm / .css`; Trunk does not zero-pad the hash, and since 0.22
+  the `.js` and `_bg.wasm` of one build carry different hashes): cache-first;
 - **other files** (manifest, icon): stale-while-revalidate;
 - after a fresh `index.html` arrives, cached hashed assets it no longer references are pruned;
 - `activate` deletes only the tool's older caches (and trackit's legacy `event-tracker-*`).
@@ -494,6 +495,15 @@ Rules:
   "cannot find Chrome binary" / "only supports Chrome version N". The SessionStart hook
   fixes both via `/opt/claude-tools/bin`; if `PATH` is missing that dir, pass
   `--chromedriver /opt/claude-tools/bin/chromedriver`.
+- **Partial lockfile updates can break the leptos build.** `server_fn_macro` 0.8.12 moved to
+  `syn` 3 in a patch release, but `server_fn_macro_default` 0.8.5 (pulled in by `server_fn`)
+  still uses `syn` 2 and only asks for `server_fn_macro ^0.8`. A lockfile with the new
+  `server_fn_macro` and the old `_default` fails with `E0277 syn::path::Path: ParseQuote is not
+  satisfied` in `server_fn_macro_default`. Dependabot's grouped PRs only touch the crates they name,
+  so they can produce exactly that lockfile; fix with `cargo update -p server_fn_macro_default`
+  (≥ 0.8.6) or a full `cargo update`.
+- **Playwright Chromium path** — newer images unpack it to `chromium-*/chrome-linux64/chrome`
+  (older: `chrome-linux/`); the SessionStart hook globs both.
 - **trunk via cargo-binstall** falls back to a source build that fails to compile
   `lightningcss`; the hook downloads the release tarball instead.
 - **Signals created in event handlers die with the handler's view scope.** A `RwSignal` created

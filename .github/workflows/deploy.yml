@@ -20,7 +20,7 @@ on:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   # Pinned tool versions (keep in sync with CLAUDE.md "Tooling versions").
-  TRUNK_VERSION: 0.21.14
+  TRUNK_VERSION: 0.22.2
 
 permissions:
   contents: read

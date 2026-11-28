@@ -14,14 +14,16 @@ set -euo pipefail
 REPO="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
 TOOLS_BIN=/opt/claude-tools/bin   # prepended to PATH, shadows /opt/node22/bin/chromedriver
 # Same versions as the CI / deploy workflows (TRUNK_VERSION, WASM_PACK_VERSION there).
-TRUNK_VERSION=0.21.14
-WASM_PACK_VERSION=0.15.0
+TRUNK_VERSION=0.22.2
+WASM_PACK_VERSION=0.15.1
 LOG_DIR=/tmp/claude-session-start
 mkdir -p "$TOOLS_BIN" "$LOG_DIR"
 export PATH="$TOOLS_BIN:$HOME/.cargo/bin:$PATH"
 
 have() { command -v "$1" >/dev/null 2>&1; }
 log() { echo "session-start: $*" >&2; }
+# has_version <cmd> <version>: <cmd> is installed and `<cmd> --version` reports <version>.
+has_version() { have "$1" && "$1" --version 2>/dev/null | grep -qw "$2"; }
 
 apt_install() {
     have apt-get || return 1
@@ -48,13 +50,13 @@ if ! have cargo-binstall; then
 fi
 
 # --- trunk (binstall's source fallback fails to compile lightningcss; use the release tarball)
-if ! have trunk; then
+if ! has_version trunk "$TRUNK_VERSION"; then
     curl -sSfL "https://github.com/trunk-rs/trunk/releases/download/v$TRUNK_VERSION/trunk-x86_64-unknown-linux-gnu.tar.gz" \
         | tar -xz -C "$HOME/.cargo/bin" trunk
 fi
 
 # --- wasm-pack, cargo-edit (cargo upgrade) -------------------------------------
-have wasm-pack || cargo binstall -y --quiet "wasm-pack@$WASM_PACK_VERSION"
+has_version wasm-pack "$WASM_PACK_VERSION" || cargo binstall -y --force --quiet "wasm-pack@$WASM_PACK_VERSION"
 have cargo-upgrade || cargo binstall -y --quiet cargo-edit
 
 # --- ast-grep (/usr/bin/sg on Debian/Ubuntu is shadow-utils, not ast-grep) -------
@@ -76,8 +78,11 @@ have rg || apt_install ripgrep || cargo binstall -y --quiet ripgrep
 # --- Chrome + chromedriver matching its major version ----------------------------
 # Playwright's Chromium is preinstalled; the chromedriver npm ships in /opt/node22/bin
 # usually targets a newer Chrome, so fetch the exact Chrome-for-Testing driver.
-CHROME="$(ls -d "${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"/chromium-*/chrome-linux/chrome 2>/dev/null | sort -V | tail -1 || true)"
-if [ -n "$CHROME" ]; then
+# Newer Playwright builds unpack to chrome-linux64/, older ones to chrome-linux/.
+CHROME="$(ls -d "${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"/chromium-*/chrome-linux{,64}/chrome 2>/dev/null | sort -V | tail -1 || true)"
+if [ -z "$CHROME" ]; then
+    log "no Playwright Chromium found; WASM tests may fail"
+else
     ln -sf "$CHROME" "$TOOLS_BIN/google-chrome"
     CHROME_VER="$("$CHROME" --version | rg -o '[0-9]+(\.[0-9]+){3}')"
     DRIVER_VER="$("$TOOLS_BIN/chromedriver" --version 2>/dev/null | rg -o '[0-9]+(\.[0-9]+){3}' || true)"
