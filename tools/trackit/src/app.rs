@@ -1,20 +1,17 @@
 //! The `App` root: contexts, startup, `?add=` deep links and foreground refresh.
 
-use crate::db::{
-    DB, EventRow, TopicHeader, add_event_and_update_header_idb, count_topic_events_idb, get_db,
-    load_events_for_topic, load_topic_headers, open_db, save_topic_header, save_topic_headers_idb,
-};
+use crate::backup::{export_all, parse_bulk_import, parse_import_line};
+use crate::db::{self, get_db};
 use crate::event_detail::EventDetail;
 use crate::import::{
-    ImportOutcome, count_noun, import_into_topic, import_message, next_position, other_topic_names,
+    import_backup, import_into_topic, import_message, next_position, other_topic_names,
 };
-use crate::time::{
-    NameError, export_all, new_id, now_timestamp, parse_bulk_import, parse_import_line,
-    time_boundaries, validate_topic_name, with_added_event,
-};
+use crate::model::{EventRow, TopicHeader, with_added_event};
+use crate::time::{new_id, time_boundaries};
 use crate::toasts::{ToastBar, Toasts};
 use crate::topic_card::TopicCard;
 use crate::topic_detail::TopicDetail;
+use crate::topics::{NameError, validate_topic_name};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use rexie::Rexie;
@@ -129,7 +126,7 @@ pub(crate) async fn refresh_all_topic_counts(db: &Rexie, topic_list: TopicList) 
         .map(|s| s.with_untracked(|h| h.id.clone()))
         .collect();
     // One readonly transaction of index counts; no events are loaded.
-    let Some(counts) = count_topic_events_idb(db, &ids, time_boundaries()).await else {
+    let Some(counts) = db::count_topic_events(db, &ids, time_boundaries()).await else {
         return;
     };
     let mut changed = Vec::new();
@@ -140,7 +137,7 @@ pub(crate) async fn refresh_all_topic_counts(db: &Rexie, topic_list: TopicList) 
         }
     }
     if !changed.is_empty() {
-        save_topic_headers_idb(db, &changed).await;
+        db::save_topic_headers(db, &changed).await;
     }
 }
 
@@ -175,7 +172,7 @@ pub fn App() -> impl IntoView {
         });
 
     spawn_local(async move {
-        let db = match open_db().await {
+        let db = match db::open_db().await {
             Ok(db) => db,
             Err(e) => {
                 leptos::logging::error!("IndexedDB open failed: {e:?}");
@@ -185,20 +182,14 @@ pub fn App() -> impl IntoView {
         };
         // Show the stored headers right away; counts are refreshed below,
         // after the list is on screen.
-        let mut headers = load_topic_headers(&db).await;
+        let mut headers = db::load_topic_headers(&db).await;
 
         // ── Handle ?add=<topic-name> ─────────────────────────────────────────
         if let Some(ref name) = pending_add {
             if let Some(header) = headers.iter_mut().find(|h| &h.name == name) {
-                let row = EventRow {
-                    id: new_id(),
-                    topic_id: header.id.clone(),
-                    timestamp: now_timestamp(),
-                    timestamp_ms: js_sys::Date::now(),
-                    ..Default::default()
-                };
+                let row = EventRow::now(header.id.clone());
                 let updated = with_added_event(header, row.timestamp_ms, time_boundaries());
-                if add_event_and_update_header_idb(&db, &row, &updated).await {
+                if db::add_event_and_update_header(&db, &row, &updated).await {
                     *header = updated;
                 }
             }
@@ -211,7 +202,7 @@ pub fn App() -> impl IntoView {
             }
         }
 
-        DB.with(|cell| *cell.borrow_mut() = Some(std::rc::Rc::new(db)));
+        let db = db::set_db(db);
         topic_list.set(
             headers
                 .into_iter()
@@ -221,9 +212,7 @@ pub fn App() -> impl IntoView {
         db_ready_signal.set(true);
 
         // Stored counts may be stale (a day or more may have passed).
-        if let Some(db) = get_db() {
-            refresh_all_topic_counts(&db, topic_list).await;
-        }
+        refresh_all_topic_counts(&db, topic_list).await;
     });
 
     provide_context(topic_list);
@@ -317,13 +306,9 @@ pub fn App() -> impl IntoView {
     let on_export_all = move |_: leptos::ev::MouseEvent| {
         spawn_local(async move {
             let Some(db) = get_db() else { return };
-            let headers = load_topic_headers(&db).await;
-            let mut topic_events: Vec<(TopicHeader, Vec<EventRow>)> = Vec::new();
-            for h in headers {
-                let events = load_events_for_topic(&db, &h.id).await;
-                topic_events.push((h, events));
+            if let Some(all) = db::load_all_topics_with_events(&db).await {
+                export_all(&all);
             }
-            export_all(&topic_events);
         });
     };
 
@@ -347,29 +332,7 @@ pub fn App() -> impl IntoView {
             let Some(db) = get_db() else { return };
 
             spawn_local(async move {
-                let topics = bulk.topics.len();
-                let mut total = ImportOutcome::default();
-                let mut failed = false;
-                for topic_export in bulk.topics {
-                    match import_into_topic(
-                        &db,
-                        topic_list,
-                        app_owner,
-                        topic_export.name,
-                        topic_export.events,
-                    )
-                    .await
-                    {
-                        Some(outcome) => total = total + outcome,
-                        None => failed = true,
-                    }
-                }
-                let scope = format!("from {}", count_noun(topics, "topic"));
-                let mut msg = import_message(&scope, total);
-                if failed {
-                    msg.push_str(" – some topics failed");
-                }
-                toasts.show(msg);
+                toasts.show(import_backup(&db, topic_list, app_owner, bulk).await);
             });
         });
 
@@ -396,7 +359,7 @@ pub fn App() -> impl IntoView {
         if let Some(db) = get_db() {
             let h2 = header.clone();
             spawn_local(async move {
-                save_topic_header(&db, &h2).await;
+                db::save_topic_header(&db, &h2).await;
             });
         }
         let sig = app_owner.with_value(|o| new_topic_signal(o, header));
@@ -523,8 +486,29 @@ pub fn App() -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{add_event_idb, open_db, save_topic_header};
-    use crate::time::{new_id, now_timestamp};
+
+    #[test]
+    fn parse_add_param_raw_present() {
+        assert_eq!(parse_add_param_raw("?add=Running"), Some("Running"));
+        assert_eq!(parse_add_param_raw("?foo=bar&add=Cycling"), Some("Cycling"));
+        assert_eq!(
+            parse_add_param_raw("?add=Morning%20Run"),
+            Some("Morning%20Run")
+        );
+    }
+
+    #[test]
+    fn parse_add_param_raw_absent() {
+        assert_eq!(parse_add_param_raw(""), None);
+        assert_eq!(parse_add_param_raw("?foo=bar"), None);
+        assert_eq!(parse_add_param_raw("?adding=foo"), None); // prefix must be exact key
+    }
+}
+
+#[cfg(all(test, target_arch = "wasm32"))]
+mod wasm_tests {
+    use super::*;
+    use crate::db::{add_event, open_db, save_topic_header};
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -536,24 +520,15 @@ mod tests {
 
         let topic_id = new_id();
         let header = TopicHeader {
-            id: topic_id.clone(),
-            name: "stale-test".into(),
             count_today: 99,
             count_week: 99,
             count_month: 99,
-            position: 0,
             count_total: 99,
+            ..TopicHeader::new(topic_id.clone(), "stale-test".into())
         };
         save_topic_header(&db, &header).await;
 
-        let row = EventRow {
-            id: new_id(),
-            topic_id: topic_id.clone(),
-            timestamp: now_timestamp(),
-            timestamp_ms: js_sys::Date::now(),
-            ..Default::default()
-        };
-        add_event_idb(&db, &row).await;
+        add_event(&db, &EventRow::now(topic_id.clone())).await;
 
         let sig: RwSignal<TopicHeader> = RwSignal::new(header);
         let topic_list: TopicList = RwSignal::new(vec![sig]);
@@ -581,22 +556,5 @@ mod tests {
             sig.try_get_untracked().is_some(),
             "topic signal was disposed with the handler scope"
         );
-    }
-
-    #[test]
-    fn parse_add_param_raw_present() {
-        assert_eq!(parse_add_param_raw("?add=Running"), Some("Running"));
-        assert_eq!(parse_add_param_raw("?foo=bar&add=Cycling"), Some("Cycling"));
-        assert_eq!(
-            parse_add_param_raw("?add=Morning%20Run"),
-            Some("Morning%20Run")
-        );
-    }
-
-    #[test]
-    fn parse_add_param_raw_absent() {
-        assert_eq!(parse_add_param_raw(""), None);
-        assert_eq!(parse_add_param_raw("?foo=bar"), None);
-        assert_eq!(parse_add_param_raw("?adding=foo"), None); // prefix must be exact key
     }
 }

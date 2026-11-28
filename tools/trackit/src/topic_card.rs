@@ -1,13 +1,12 @@
 //! One row of the topic list (log, rename, reorder, delete).
 
 use crate::app::{DetailEvents, Editing, PendingDelete, ShowDetail, TopicList};
-use crate::db::{
-    EventRow, TopicHeader, delete_topic_idb, get_db, save_topic_header, save_topic_headers_idb,
-};
+use crate::db::{self, get_db};
 use crate::import::other_topic_names;
 use crate::logging::{record_event, undo_logged_event};
-use crate::time::{Direction, move_item, new_id, now_timestamp, validate_topic_name};
+use crate::model::{EventRow, TopicHeader};
 use crate::toasts::Toasts;
+use crate::topics::{Direction, move_item, validate_topic_name};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -49,7 +48,7 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
                 if let Some(db) = get_db() {
                     let header = topic_signal.get_untracked();
                     spawn_local(async move {
-                        save_topic_header(&db, &header).await;
+                        db::save_topic_header(&db, &header).await;
                     });
                 }
                 toasts.show(format!("Renamed to “{name}” – update ?add= shortcuts"));
@@ -69,13 +68,7 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
             return;
         }
         let Some(db) = get_db() else { return };
-        let row = EventRow {
-            id: new_id(),
-            topic_id: topic_signal.with_untracked(|h| h.id.clone()),
-            timestamp: now_timestamp(),
-            timestamp_ms: js_sys::Date::now(),
-            ..Default::default()
-        };
+        let row = EventRow::now(topic_signal.with_untracked(|h| h.id.clone()));
         spawn_local(async move {
             record_event(
                 &db,
@@ -119,7 +112,7 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
         let id2 = id.clone();
         if let Some(db) = get_db() {
             spawn_local(async move {
-                delete_topic_idb(&db, &id).await;
+                db::delete_topic(&db, &id).await;
             });
         }
         topic_list.update(|rows| rows.retain(|s| s.with_untracked(|h| h.id != id2)));
@@ -152,7 +145,7 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
         });
         if let Some(db) = get_db() {
             spawn_local(async move {
-                save_topic_headers_idb(&db, &headers).await;
+                db::save_topic_headers(&db, &headers).await;
             });
         }
     };

@@ -1,11 +1,9 @@
 //! Statistics card: events per day/week chart and average interval.
 
-use crate::db::EventRow;
-use crate::import::count_noun;
-use crate::time::{
-    average_interval_ms, bucket_counts, day_starts, format_interval, short_day_label,
-    time_boundaries, week_starts,
-};
+use crate::model::EventRow;
+use crate::stats_calc::{average_interval_ms, bucket_counts, format_interval};
+use crate::text::count_noun;
+use crate::time::{day_starts, short_day_label, time_boundaries, week_starts};
 use leptos::prelude::*;
 
 // ─── Statistics card ──────────────────────────────────────────────────────────
