@@ -1,30 +1,34 @@
 //! One row of the topic list (log, rename, reorder, delete).
 
-use crate::app::{DetailEvents, Editing, PendingDelete, ShowDetail, TopicList};
+use crate::context::{DetailEvents, Editing, Nav, PendingDelete, TopicList, ctx};
 use crate::db::{self, get_db};
 use crate::import::other_topic_names;
-use crate::logging::{record_event, undo_logged_event};
-use crate::model::{EventRow, TopicHeader};
+use crate::logging::{record_event, show_logged_toast};
+use crate::model::{Counts, EventRow, TopicHeader};
 use crate::toasts::Toasts;
 use crate::topics::{Direction, move_item, validate_topic_name};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+/// The counts line of a topic row.
+fn counts_summary(c: Counts) -> String {
+    format!(
+        "{} today · {} wk · {} mo · {} total",
+        c.today, c.week, c.month, c.total
+    )
+}
+
 #[component]
 pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
-    let topic_list = use_context::<TopicList>().expect("topic_list context");
-    let editing = use_context::<Editing>().expect("editing context").0;
-    let show_detail = use_context::<ShowDetail>().expect("show_detail context").0;
-    let detail_id = use_context::<RwSignal<String>>().expect("detail_id context");
-    let toasts = use_context::<Toasts>().expect("toasts context");
-    let detail_events = use_context::<DetailEvents>().expect("detail_events context");
-    let event_detail_ev =
-        use_context::<RwSignal<Option<EventRow>>>().expect("event_detail_ev context");
-    let pending_delete = use_context::<PendingDelete>()
-        .expect("pending_delete context")
-        .0;
-    let is_pending_delete =
-        move || pending_delete.with(|p| p.as_deref() == Some(&topic_signal.with(|h| h.id.clone())));
+    let topic_list = ctx::<TopicList>();
+    let editing = ctx::<Editing>().0;
+    let nav = ctx::<Nav>();
+    let toasts = ctx::<Toasts>();
+    let detail_events = ctx::<DetailEvents>();
+    let pending_delete = ctx::<PendingDelete>().0;
+    // A card's topic never changes: <For> is keyed by id.
+    let id = StoredValue::new(topic_signal.with_untracked(|h| h.id.clone()));
+    let is_pending_delete = move || id.with_value(|id| pending_delete.is(id));
 
     // Draft name while renaming inline (edit mode only).
     let renaming: RwSignal<Option<String>> = RwSignal::new(None);
@@ -40,8 +44,9 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
             return;
         };
         renaming.set(None);
-        let (id, current) = topic_signal.with_untracked(|h| (h.id.clone(), h.name.clone()));
-        match validate_topic_name(&draft, &other_topic_names(topic_list, &id)) {
+        let current = topic_signal.with_untracked(|h| h.name.clone());
+        let others = id.with_value(|id| other_topic_names(topic_list, id));
+        match validate_topic_name(&draft, &others) {
             Ok(name) if name == current => {}
             Ok(name) => {
                 topic_signal.update(|h| h.name = name.clone());
@@ -60,33 +65,22 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
     let add_event = move |_| {
         if editing.get_untracked() {
             // Edit mode never logs: a tap cancels a pending delete or renames.
-            if pending_delete.with_untracked(Option::is_some) {
-                pending_delete.set(None);
+            if pending_delete.any() {
+                pending_delete.clear();
             } else {
                 renaming.set(Some(topic_signal.with_untracked(|h| h.name.clone())));
             }
             return;
         }
         let Some(db) = get_db() else { return };
-        let row = EventRow::now(topic_signal.with_untracked(|h| h.id.clone()));
+        let row = EventRow::now(id.get_value());
         spawn_local(async move {
             record_event(
                 &db,
                 row,
                 topic_signal,
-                |row| {
-                    let event_id = row.id.clone();
-                    let name = topic_signal.with_untracked(|h| h.name.clone());
-                    toasts.show_with_undo(format!("Logged in {name}"), move || {
-                        let event_id = event_id.clone();
-                        spawn_local(async move {
-                            if let Some(db) = get_db() {
-                                undo_logged_event(&db, &event_id, topic_signal).await;
-                            }
-                        });
-                    });
-                },
-                |row| detail_events.show_enriched(event_detail_ev, row),
+                |row| show_logged_toast(toasts, topic_signal, row, |_| {}),
+                |row| detail_events.show_enriched(nav, row),
             )
             .await;
         });
@@ -95,36 +89,29 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
     // "−" only arms the delete; the revealed "Delete" button performs it.
     let arm_delete = move |ev: leptos::ev::MouseEvent| {
         ev.stop_propagation();
-        let id = topic_signal.with_untracked(|h| h.id.clone());
-        pending_delete.update(|p| {
-            *p = if p.as_deref() == Some(&id) {
-                None
-            } else {
-                Some(id)
-            }
-        });
+        id.with_value(|id| pending_delete.toggle(id));
     };
 
     let delete_topic = move |ev: leptos::ev::MouseEvent| {
         ev.stop_propagation();
-        pending_delete.set(None);
-        let id = topic_signal.with_untracked(|h| h.id.clone());
-        let id2 = id.clone();
+        pending_delete.clear();
+        let id = id.get_value();
+        topic_list.update(|rows| rows.retain(|s| s.with_untracked(|h| h.id != id)));
         if let Some(db) = get_db() {
             spawn_local(async move {
                 db::delete_topic(&db, &id).await;
             });
         }
-        topic_list.update(|rows| rows.retain(|s| s.with_untracked(|h| h.id != id2)));
     };
 
     // ▲/▼ in edit mode: swap with the neighbour, then persist every position
     // so legacy records (all position 0) get a stable order too.
     let move_topic = move |dir: Direction| {
-        let id = topic_signal.with_untracked(|h| h.id.clone());
         let mut moved = false;
         topic_list.update(|rows| {
-            if let Some(idx) = rows.iter().position(|s| s.with_untracked(|h| h.id == id)) {
+            let idx =
+                id.with_value(|id| rows.iter().position(|s| s.with_untracked(|h| &h.id == id)));
+            if let Some(idx) = idx {
                 moved = move_item(rows, idx, dir);
             }
         });
@@ -150,24 +137,19 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
         }
     };
     let is_at = move |first: bool| {
-        let id = topic_signal.with(|h| h.id.clone());
         topic_list.with(|rows| {
             let end = if first { rows.first() } else { rows.last() };
-            end.is_some_and(|s| s.with_untracked(|h| h.id == id))
+            end.is_some_and(|s| id.with_value(|id| s.with_untracked(|h| &h.id == id)))
         })
     };
 
     let go_detail = move |ev: leptos::ev::MouseEvent| {
         ev.stop_propagation();
-        let id = topic_signal.with_untracked(|h| h.id.clone());
-        detail_id.set(id);
-        show_detail.set(true);
+        nav.open_topic(id.get_value());
     };
 
     let topic_name = Memo::new(move |_| topic_signal.with(|h| h.name.clone()));
-    let counts = Memo::new(move |_| {
-        topic_signal.with(|h| (h.count_today, h.count_week, h.count_month, h.count_total))
-    });
+    let counts = Memo::new(move |_| topic_signal.with(TopicHeader::counts));
 
     view! {
         <div class="topic-row">
@@ -195,12 +177,7 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
                         }
                     >
                         <span class="topic-row-name">{topic_name}</span>
-                        <span class="topic-row-counts">
-                            {move || {
-                                let (today, week, month, total) = counts.get();
-                                format!("{} today · {} wk · {} mo · {} total", today, week, month, total)
-                            }}
-                        </span>
+                        <span class="topic-row-counts">{move || counts_summary(counts.get())}</span>
                     </button>
                 }
             >
@@ -270,5 +247,21 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
                 </button>
             </Show>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_summary_lists_every_period() {
+        let c = Counts {
+            today: 1,
+            week: 2,
+            month: 3,
+            total: 40,
+        };
+        assert_eq!(counts_summary(c), "1 today · 2 wk · 3 mo · 40 total");
     }
 }

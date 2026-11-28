@@ -15,7 +15,7 @@ web-sys = { workspace = true, features = [
     "Blob", "Url",
     "Document", "HtmlElement",
     "HtmlAnchorElement", "HtmlInputElement",
-    "FileReader", "File", "FileList",
+    "File", "FileList",
     "TouchEvent", "Touch", "TouchList",
     "Navigator", "Geolocation", "Crypto", "PositionOptions",
 ] }

@@ -1,70 +1,72 @@
 //! The event detail screen: time, note and location of one event.
 
-use crate::app::{DetailEvents, ShowEventDetail, TopicList};
+use crate::context::{DetailEvents, Nav, TopicList, ctx, find_topic};
 use crate::db::{self, get_db};
 use crate::geo::map_url;
+use crate::gestures::swipe_back;
+use crate::header::NavHeader;
 use crate::model::EventRow;
 use crate::time::{iso_string, local_datetime_str, parse_local_datetime};
 use crate::toasts::Toasts;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use wasm_bindgen::JsValue;
+
+/// Shown for a value the GPS fix did not include.
+const MISSING: &str = "—";
+
+/// `v` with `decimals` places and a unit after a space, e.g. "520.0 m".
+fn fmt_unit(v: Option<f64>, unit: &str, decimals: usize) -> String {
+    v.map(|n| format!("{n:.decimals$} {unit}"))
+        .unwrap_or_else(|| MISSING.into())
+}
+
+/// A latitude or longitude, e.g. "48.137154°".
+fn fmt_coord(v: Option<f64>) -> String {
+    v.map(|n| format!("{n:.6}°"))
+        .unwrap_or_else(|| MISSING.into())
+}
 
 #[component]
 pub fn EventDetail() -> impl IntoView {
-    let show_event_detail = use_context::<ShowEventDetail>()
-        .expect("show_event_detail context")
-        .0;
-    let event_detail_ev =
-        use_context::<RwSignal<Option<EventRow>>>().expect("event_detail_ev context");
+    let nav = ctx::<Nav>();
+    let (on_touch_start, on_touch_end) = swipe_back(move || nav.back_from_event());
+    // Changes only when a different event is opened (not on every update).
+    let open_id = Memo::new(move |_| nav.event.with(|e| e.as_ref().map(|e| e.id.clone())));
 
-    let go_back = move |_: leptos::ev::MouseEvent| {
-        show_event_detail.set(false);
-    };
+    view! {
+        <div class="event-detail-wrapper" on:touchstart=on_touch_start on:touchend=on_touch_end>
+            <NavHeader title="Event" on_back=move || nav.back_from_event() />
+            <div class="event-detail-main">
+                // Rendered once per opened event, so the fields keep focus
+                // while a save or GPS fix lands.
+                <Show when=move || open_id.with(Option::is_some)>
+                    <EventEditCard open_id=open_id />
+                </Show>
+                {move || nav.event.get().map(|ev| view! { <LocationCard ev=ev /> })}
+            </div>
+        </div>
+    }
+}
 
-    // Swipe right from left edge to go back
-    let touch_start_x = StoredValue::new(0.0f64);
-    let touch_start_y = StoredValue::new(0.0f64);
-    let on_touch_start = move |ev: web_sys::TouchEvent| {
-        if let Some(t) = ev.touches().get(0) {
-            touch_start_x.set_value(t.client_x() as f64);
-            touch_start_y.set_value(t.client_y() as f64);
-        }
-    };
-    let on_touch_end = move |ev: web_sys::TouchEvent| {
-        if let Some(t) = ev.changed_touches().get(0) {
-            let sx = touch_start_x.get_value();
-            let dx = t.client_x() as f64 - sx;
-            let dy = (t.client_y() as f64 - touch_start_y.get_value()).abs();
-            if sx < 40.0 && dx > 50.0 && dx > dy {
-                show_event_detail.set(false);
-            }
-        }
-    };
-
-    let fmt_opt = |v: Option<f64>, unit: &'static str, decimals: usize| {
-        v.map(|n| format!("{:.prec$} {}", n, unit, prec = decimals))
-            .unwrap_or_else(|| "—".into())
-    };
-
-    let ev = move || event_detail_ev.get();
-
-    // ── Editable note and time ────────────────────────────────────────────
-    let detail = use_context::<DetailEvents>().expect("detail_events context");
-    let topic_list = use_context::<TopicList>().expect("topic_list context");
-    let toasts = use_context::<Toasts>().expect("toasts context");
+/// Editable time and note of the open event (`open_id`).
+#[component]
+fn EventEditCard(open_id: Memo<Option<String>>) -> impl IntoView {
+    let nav = ctx::<Nav>();
+    let detail = ctx::<DetailEvents>();
+    let topic_list = ctx::<TopicList>();
+    let toasts = ctx::<Toasts>();
     let note_draft = RwSignal::new(String::new());
     let time_draft = RwSignal::new(String::new());
     // Reset the drafts only when a different event is opened, so a GPS fix
     // arriving while typing does not wipe the draft.
-    let open_id = Memo::new(move |_| event_detail_ev.with(|e| e.as_ref().map(|e| e.id.clone())));
     Effect::new(move |_| {
         open_id.track();
-        if let Some(e) = event_detail_ev.get_untracked() {
+        if let Some(e) = nav.event.get_untracked() {
             note_draft.set(e.note.clone().unwrap_or_default());
             time_draft.set(local_datetime_str(e.timestamp_ms));
         }
     });
+
     let save_row = move |row: EventRow, done: &'static str, counts_changed: bool| {
         let Some(db) = get_db() else { return };
         spawn_local(async move {
@@ -73,23 +75,18 @@ pub fn EventDetail() -> impl IntoView {
                 return;
             }
             detail.replace(&row);
-            event_detail_ev.set(Some(row.clone()));
-            if counts_changed {
-                let sig = topic_list.with_untracked(|rows| {
-                    rows.iter()
-                        .find(|s| s.with_untracked(|h| h.id == row.topic_id))
-                        .copied()
-                });
-                if let Some(sig) = sig {
-                    let fresh = db::refresh_topic_counts(&db, &sig.get_untracked()).await;
-                    sig.set(fresh);
-                }
+            nav.event.set(Some(row.clone()));
+            if counts_changed
+                && let Some(sig) = topic_list.with_untracked(|rows| find_topic(rows, &row.topic_id))
+            {
+                let fresh = db::refresh_topic_counts(&db, &sig.get_untracked()).await;
+                sig.set(fresh);
             }
             toasts.show(done);
         });
     };
     let save_note = move |_| {
-        let Some(current) = event_detail_ev.get_untracked() else {
+        let Some(current) = nav.event.get_untracked() else {
             return;
         };
         let draft = note_draft.get_untracked();
@@ -100,16 +97,17 @@ pub fn EventDetail() -> impl IntoView {
     };
     // Compare instants, not strings: browsers drop ":00" seconds from the value.
     let time_changed = move || {
-        let draft_ms = js_sys::Date::new(&JsValue::from_str(&time_draft.get())).get_time();
-        event_detail_ev.with(|e| {
+        let draft = parse_local_datetime(&time_draft.get());
+        nav.event.with(|e| {
             e.as_ref().is_some_and(|e| {
-                draft_ms.is_nan()
-                    || (draft_ms - (e.timestamp_ms / 1000.0).floor() * 1000.0).abs() >= 1000.0
+                draft.is_none_or(|d| {
+                    (d.get_time() - (e.timestamp_ms / 1000.0).floor() * 1000.0).abs() >= 1000.0
+                })
             })
         })
     };
     let save_time = move |_| {
-        let Some(current) = event_detail_ev.get_untracked() else {
+        let Some(current) = nav.event.get_untracked() else {
             return;
         };
         let Some(d) = parse_local_datetime(&time_draft.get_untracked()) else {
@@ -125,118 +123,93 @@ pub fn EventDetail() -> impl IntoView {
     };
 
     view! {
-        <div
-            class="event-detail-wrapper"
-            on:touchstart=on_touch_start
-            on:touchend=on_touch_end
-        >
-            <header class="app-header">
-                <div class="header-bar">
-                    <button class="header-btn header-btn-back" on:click=go_back>"‹ Back"</button>
-                    <h1>"Event"</h1>
-                    <div class="header-btn"></div>
-                </div>
-            </header>
-            <div class="event-detail-main">
-                // Rendered once per opened event (not on every update), so
-                // the fields keep focus while a save or GPS fix lands.
-                <Show when=move || open_id.with(Option::is_some)>
-                    <div class="event-detail-card event-edit-card">
-                        <div class="event-detail-section">
-                            <label class="event-detail-row event-edit-row">
-                                <span class="event-detail-label">"Time"</span>
-                                <input
-                                    class="event-time-input"
-                                    type="datetime-local"
-                                    step="1"
-                                    prop:value=time_draft
-                                    on:input=move |e| time_draft.set(event_target_value(&e))
-                                />
-                            </label>
-                            <Show when=time_changed>
-                                <div class="event-edit-actions">
-                                    <button class="event-save-btn" type="button" on:click=save_time>
-                                        "Save time"
-                                    </button>
-                                </div>
-                            </Show>
-                        </div>
-                        <div class="event-detail-section">
-                            <label class="event-note-field">
-                                <span class="event-detail-label">"Note"</span>
-                                <textarea
-                                    class="event-note-input"
-                                    rows="3"
-                                    placeholder="Add a note…"
-                                    prop:value=note_draft
-                                    on:input=move |e| note_draft.set(event_target_value(&e))
-                                    on:blur=save_note
-                                />
-                            </label>
-                        </div>
+        <div class="event-detail-card event-edit-card">
+            <div class="event-detail-section">
+                <label class="event-detail-row event-edit-row">
+                    <span class="event-detail-label">"Time"</span>
+                    <input
+                        class="event-time-input"
+                        type="datetime-local"
+                        step="1"
+                        prop:value=time_draft
+                        on:input=move |e| time_draft.set(event_target_value(&e))
+                    />
+                </label>
+                <Show when=time_changed>
+                    <div class="event-edit-actions">
+                        <button class="event-save-btn" type="button" on:click=save_time>
+                            "Save time"
+                        </button>
                     </div>
                 </Show>
-                <Show when=move || ev().is_some()>
-                    {move || ev().map(|e| {
-                        let lat_str  = e.lat.map(|v| format!("{:.6}°", v)).unwrap_or("—".into());
-                        let lon_str  = e.lon.map(|v| format!("{:.6}°", v)).unwrap_or("—".into());
-                        let alt_str  = fmt_opt(e.altitude, "m", 1);
-                        let hdg_str  = fmt_opt(e.heading, "°", 1);
-                        let spd_str  = e.speed.map(|v| format!("{:.1} m/s", v)).unwrap_or("—".into());
-                        let acc_str  = fmt_opt(e.accuracy, "m ±", 1);
-                        let aac_str  = fmt_opt(e.altitude_accuracy, "m ±", 1);
-                        let map_href = e.lat.zip(e.lon).map(|(lat, lon)| map_url(lat, lon));
-                        view! {
-                            <div class="event-detail-card">
-                                <div class="event-detail-section">
-                                    <div class="event-detail-row">
-                                        <span class="event-detail-label">"Latitude"</span>
-                                        <span class="event-detail-value">{lat_str}</span>
-                                    </div>
-                                    <div class="event-detail-row">
-                                        <span class="event-detail-label">"Longitude"</span>
-                                        <span class="event-detail-value">{lon_str}</span>
-                                    </div>
-                                    <div class="event-detail-row">
-                                        <span class="event-detail-label">"Altitude"</span>
-                                        <span class="event-detail-value">{alt_str}</span>
-                                    </div>
-                                    <div class="event-detail-row">
-                                        <span class="event-detail-label">"Accuracy"</span>
-                                        <span class="event-detail-value">{acc_str}</span>
-                                    </div>
-                                    <div class="event-detail-row">
-                                        <span class="event-detail-label">"Alt. accuracy"</span>
-                                        <span class="event-detail-value">{aac_str}</span>
-                                    </div>
-                                    {map_href.map(|href| view! {
-                                        <div class="event-detail-row">
-                                            <a
-                                                class="event-map-link"
-                                                href=href
-                                                target="_blank"
-                                                rel="noopener"
-                                            >
-                                                "Show on map ↗"
-                                            </a>
-                                        </div>
-                                    })}
-                                </div>
-                                <div class="event-detail-section">
-                                    <div class="event-detail-row">
-                                        <span class="event-detail-label">"Heading"</span>
-                                        <span class="event-detail-value">{hdg_str}</span>
-                                    </div>
-                                    <div class="event-detail-row">
-                                        <span class="event-detail-label">"Speed"</span>
-                                        <span class="event-detail-value">{spd_str}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        }
-                    })}
-                </Show>
+            </div>
+            <div class="event-detail-section">
+                <label class="event-note-field">
+                    <span class="event-detail-label">"Note"</span>
+                    <textarea
+                        class="event-note-input"
+                        rows="3"
+                        placeholder="Add a note…"
+                        prop:value=note_draft
+                        on:input=move |e| note_draft.set(event_target_value(&e))
+                        on:blur=save_note
+                    />
+                </label>
             </div>
         </div>
+    }
+}
+
+/// One "label … value" line of the location card.
+#[component]
+fn DetailRow(label: &'static str, value: String) -> impl IntoView {
+    view! {
+        <div class="event-detail-row">
+            <span class="event-detail-label">{label}</span>
+            <span class="event-detail-value">{value}</span>
+        </div>
+    }
+}
+
+/// The GPS fix of `ev` and a map link, or dashes before a fix arrived.
+#[component]
+fn LocationCard(ev: EventRow) -> impl IntoView {
+    let map_href = ev.lat.zip(ev.lon).map(|(lat, lon)| map_url(lat, lon));
+    view! {
+        <div class="event-detail-card">
+            <div class="event-detail-section">
+                <DetailRow label="Latitude" value=fmt_coord(ev.lat) />
+                <DetailRow label="Longitude" value=fmt_coord(ev.lon) />
+                <DetailRow label="Altitude" value=fmt_unit(ev.altitude, "m", 1) />
+                <DetailRow label="Accuracy" value=fmt_unit(ev.accuracy, "m ±", 1) />
+                <DetailRow label="Alt. accuracy" value=fmt_unit(ev.altitude_accuracy, "m ±", 1) />
+                {map_href.map(|href| view! {
+                    <div class="event-detail-row">
+                        <a class="event-map-link" href=href target="_blank" rel="noopener">
+                            "Show on map ↗"
+                        </a>
+                    </div>
+                })}
+            </div>
+            <div class="event-detail-section">
+                <DetailRow label="Heading" value=fmt_unit(ev.heading, "°", 1) />
+                <DetailRow label="Speed" value=fmt_unit(ev.speed, "m/s", 1) />
+            </div>
+        </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn location_values_format_units_and_missing_fields() {
+        assert_eq!(fmt_coord(Some(48.1371544)), "48.137154°");
+        assert_eq!(fmt_coord(None), "—");
+        assert_eq!(fmt_unit(Some(520.04), "m", 1), "520.0 m");
+        assert_eq!(fmt_unit(Some(3.0), "m ±", 1), "3.0 m ±");
+        assert_eq!(fmt_unit(Some(1.25), "m/s", 1), "1.2 m/s");
+        assert_eq!(fmt_unit(None, "°", 1), "—");
     }
 }

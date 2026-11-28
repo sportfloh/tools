@@ -4,7 +4,9 @@ use crate::db;
 use crate::geo::get_gps;
 use crate::model::{EventRow, TopicHeader, with_added_event};
 use crate::time::time_boundaries;
+use crate::toasts::Toasts;
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 use rexie::Rexie;
 
 /// Log `row` for the topic in `header`: persist the event together with the
@@ -48,6 +50,28 @@ pub(crate) async fn undo_logged_event(
     let fresh = db::refresh_topic_counts(db, &header.get_untracked()).await;
     header.set(fresh);
     true
+}
+
+/// Toast "Logged in <topic>" with an Undo that deletes `row` again.
+/// `on_undo` runs with the event id as soon as Undo is tapped (e.g. to drop
+/// the row from a visible list), before the delete is written.
+pub(crate) fn show_logged_toast(
+    toasts: Toasts,
+    header: RwSignal<TopicHeader>,
+    row: &EventRow,
+    on_undo: impl Fn(&str) + Send + Sync + 'static,
+) {
+    let event_id = row.id.clone();
+    let name = header.with_untracked(|h| h.name.clone());
+    toasts.show_with_undo(format!("Logged in {name}"), move || {
+        on_undo(&event_id);
+        let event_id = event_id.clone();
+        spawn_local(async move {
+            if let Some(db) = db::get_db() {
+                undo_logged_event(&db, &event_id, header).await;
+            }
+        });
+    });
 }
 
 #[cfg(all(test, target_arch = "wasm32"))]
