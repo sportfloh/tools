@@ -200,9 +200,11 @@ fn EventListItem(ev: EventRow, swiped: Armed, current_header: CurrentTopic) -> i
 }
 
 /// A new event for `topic_id` at the `datetime-local` value `value`, or
-/// `None` if the value is not a date.
-fn manual_event_row(value: &str, topic_id: String) -> Option<EventRow> {
-    parse_local_datetime(value).map(|d| EventRow::at(topic_id, &d))
+/// the message to show if the value is not a date.
+fn manual_add_row(value: &str, topic_id: String) -> Result<EventRow, &'static str> {
+    parse_local_datetime(value)
+        .map(|d| EventRow::at(topic_id, &d))
+        .ok_or("")
 }
 
 /// Bottom sheet to log an event at a chosen time (defaults to now).
@@ -218,7 +220,7 @@ fn ManualAddSheet(
     let value = RwSignal::new(now_local_datetime_str());
 
     let add = move |_: leptos::ev::MouseEvent| {
-        if let Some(row) = manual_event_row(&value.get(), nav.topic_id.get_untracked())
+        if let Ok(row) = manual_add_row(&value.get(), nav.topic_id.get_untracked())
             && let Some(db) = get_db()
             && let Some(sig) = current_header.get_untracked()
         {
@@ -256,5 +258,24 @@ fn ManualAddSheet(
                 </div>
             </div>
         </div>
+    }
+}
+
+#[cfg(all(test, target_arch = "wasm32"))]
+mod wasm_tests {
+    use super::*;
+    use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
+    wasm_bindgen_test_configure!(run_in_browser);
+
+    /// Manual add reports an unparsable time like the event editor does,
+    /// instead of closing the sheet without a word.
+    #[wasm_bindgen_test]
+    fn manual_add_rejects_invalid_date_with_a_message() {
+        assert_eq!(
+            manual_add_row("", "t1".into()).map(|_| ()),
+            Err("Invalid date")
+        );
+        let row = manual_add_row("2026-11-20T09:30", "t1".into()).expect("valid time");
+        assert_eq!(row.topic_id, "t1");
     }
 }
