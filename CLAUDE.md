@@ -282,10 +282,10 @@ To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 
 | Crate | Version | Role |
 |-------|---------|------|
-| `leptos` | 0.8.21 (CSR) | Reactive UI framework (0.9 is still beta — stay on 0.8) |
+| `leptos` | 0.8.23 (CSR) | Reactive UI framework (0.9 is still a release candidate — stay on 0.8) |
 | `rexie` | 0.6.2 | IndexedDB async wrapper |
-| `serde` / `serde_json` | 1.0.229 / 1.0.151 | Serialisation |
-| `wasm-bindgen` / `js-sys` / `web-sys` | 0.2.129 / 0.3.106 / 0.3.106 | WASM ↔ JS bridge |
+| `serde` / `serde_json` | 1.0.229 / 1.0.154 | Serialisation |
+| `wasm-bindgen` / `js-sys` / `web-sys` | 0.2.130 / 0.3.107 / 0.3.107 | WASM ↔ JS bridge |
 | `wasm-bindgen-futures` | 0.4 | Await JS Promises from async Rust (used for Geolocation) |
 | `futures` | 0.3 | `join_all` to issue many IDB requests in one transaction without awaiting each (trackit) |
 | `unicode-segmentation` | 1 | Grapheme counting (tech-event-announce) |
@@ -494,6 +494,15 @@ Rules:
   "cannot find Chrome binary" / "only supports Chrome version N". The SessionStart hook
   fixes both via `/opt/claude-tools/bin`; if `PATH` is missing that dir, pass
   `--chromedriver /opt/claude-tools/bin/chromedriver`.
+- **Partial lockfile updates can break the leptos build.** `server_fn_macro` 0.8.12 moved to
+  `syn` 3 in a patch release, but `server_fn_macro_default` 0.8.5 (pulled in by `server_fn`)
+  still uses `syn` 2 and only asks for `server_fn_macro ^0.8`. A lockfile with the new
+  `server_fn_macro` and the old `_default` fails with `E0277 syn::path::Path: ParseQuote is not
+  satisfied` in `server_fn_macro_default`. Dependabot's grouped PRs only touch the crates they name,
+  so they can produce exactly that lockfile; fix with `cargo update -p server_fn_macro_default`
+  (≥ 0.8.6) or a full `cargo update`.
+- **Playwright Chromium path** — newer images unpack it to `chromium-*/chrome-linux64/chrome`
+  (older: `chrome-linux/`); the SessionStart hook globs both.
 - **trunk via cargo-binstall** falls back to a source build that fails to compile
   `lightningcss`; the hook downloads the release tarball instead.
 - **Signals created in event handlers die with the handler's view scope.** A `RwSignal` created

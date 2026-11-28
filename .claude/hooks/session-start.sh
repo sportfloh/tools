@@ -76,8 +76,11 @@ have rg || apt_install ripgrep || cargo binstall -y --quiet ripgrep
 # --- Chrome + chromedriver matching its major version ----------------------------
 # Playwright's Chromium is preinstalled; the chromedriver npm ships in /opt/node22/bin
 # usually targets a newer Chrome, so fetch the exact Chrome-for-Testing driver.
-CHROME="$(ls -d "${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"/chromium-*/chrome-linux/chrome 2>/dev/null | sort -V | tail -1 || true)"
-if [ -n "$CHROME" ]; then
+# Newer Playwright builds unpack to chrome-linux64/, older ones to chrome-linux/.
+CHROME="$(ls -d "${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"/chromium-*/chrome-linux{,64}/chrome 2>/dev/null | sort -V | tail -1 || true)"
+if [ -z "$CHROME" ]; then
+    log "no Playwright Chromium found; WASM tests may fail"
+else
     ln -sf "$CHROME" "$TOOLS_BIN/google-chrome"
     CHROME_VER="$("$CHROME" --version | rg -o '[0-9]+(\.[0-9]+){3}')"
     DRIVER_VER="$("$TOOLS_BIN/chromedriver" --version 2>/dev/null | rg -o '[0-9]+(\.[0-9]+){3}' || true)"
