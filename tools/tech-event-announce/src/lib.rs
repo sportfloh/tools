@@ -1,5 +1,9 @@
-pub mod app;
-pub mod storage;
-pub mod templates;
+mod app;
+mod browser;
+mod date;
+mod mailto;
+mod mastodon;
+mod storage;
+mod templates;
 
 pub use app::App;

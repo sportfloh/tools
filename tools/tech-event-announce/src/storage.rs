@@ -1,6 +1,8 @@
 //! Tiny `localStorage` wrapper. Every access is fallible in the browser
 //! (private mode, blocked site data), so failures just mean "nothing stored".
 
+use leptos::prelude::*;
+
 /// The stored value for `key`, if storage is available and holds one.
 pub fn load(key: &str) -> Option<String> {
     local_storage()?.get_item(key).ok().flatten()
@@ -11,6 +13,14 @@ pub fn save(key: &str, value: &str) {
     if let Some(storage) = local_storage() {
         let _ = storage.set_item(key, value);
     }
+}
+
+/// A signal starting from the stored value of `key` (empty if none) that
+/// saves every change back under `key`.
+pub fn persisted(key: &'static str) -> RwSignal<String> {
+    let value = RwSignal::new(load(key).unwrap_or_default());
+    Effect::new(move |_| save(key, &value.get()));
+    value
 }
 
 fn local_storage() -> Option<web_sys::Storage> {
