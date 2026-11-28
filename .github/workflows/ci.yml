@@ -12,7 +12,7 @@ on:
 
 # Pinned tool versions (keep in sync with CLAUDE.md "Tooling versions").
 env:
-  WASM_PACK_VERSION: 0.15.0
+  WASM_PACK_VERSION: 0.15.1
 
 jobs:
   # Workspace-wide checks, run once.

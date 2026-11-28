@@ -294,8 +294,8 @@ Upgrade everything with `cargo upgrade` (cargo-edit; skips pre-releases) followe
 `cargo update`, then run fmt / clippy / native + WASM tests. GitHub Actions and crates are
 also bumped weekly by Dependabot (`.github/dependabot.yml`).
 
-Tooling versions (installed by the SessionStart hook in web sessions): trunk 0.21.14,
-wasm-pack 0.15.0, ast-grep 0.45, fd 9, ripgrep 14, sem 0.25, weave 0.5.
+Tooling versions (installed by the SessionStart hook in web sessions): trunk 0.22.2,
+wasm-pack 0.15.1, ast-grep 0.45, fd 9, ripgrep 14, sem 0.25, weave 0.5.
 
 trunk and wasm-pack are **pinned** in three places that must stay in sync: `TRUNK_VERSION` in
 `.github/workflows/deploy.yml`, `WASM_PACK_VERSION` in `.github/workflows/ci.yml` (both downloaded
@@ -400,7 +400,8 @@ Each tool's `index.html` → `manifest.json` + `public/icon.svg` (per tool) and
 Service worker (`tools/_shared/service-worker.js`), cache `<tool>-v4`:
 - **navigation**: network-first, cached page as offline fallback (query string ignored, so
   `?add=` links work offline);
-- **hashed Trunk assets** (`name-<1–16 hex>.js / _bg.wasm / .css`; Trunk does not zero-pad the hash): cache-first;
+- **hashed Trunk assets** (`name-<1–16 hex>.js / _bg.wasm / .css`; Trunk does not zero-pad the hash, and since 0.22
+  the `.js` and `_bg.wasm` of one build carry different hashes): cache-first;
 - **other files** (manifest, icon): stale-while-revalidate;
 - after a fresh `index.html` arrives, cached hashed assets it no longer references are pruned;
 - `activate` deletes only the tool's older caches (and trackit's legacy `event-tracker-*`).
