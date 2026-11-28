@@ -1,12 +1,25 @@
-pub mod app;
-pub mod db;
+mod app;
+mod backup;
+mod context;
+mod db;
+mod deep_link;
 mod event_detail;
+mod files;
+mod geo;
+mod gestures;
+mod header;
 mod import;
 mod logging;
+mod model;
+mod startup;
 mod stats;
-pub mod time;
+mod stats_calc;
+mod text;
+mod time;
 mod toasts;
 mod topic_card;
 mod topic_detail;
+mod topic_list;
+mod topics;
 
 pub use app::App;

@@ -67,52 +67,68 @@ workspace) and a `test` job per tool (matrix: native tests via `cargo test --lib
 `cargo test --lib` before building, so a PR merged before its CI finished still cannot deploy
 failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 
-### Current coverage (73 native + 43 WASM + 12 Python tests)
+### Current coverage (89 native + 49 WASM + 12 Python tests)
 
 | Test | Kind | Where | What it checks |
 |------|------|-------|----------------|
-| `empty_events_all_zero` | native | `time.rs` | `event_row_counts` returns all zeros for empty input |
-| `event_in_today_counts_all_periods` | native | `time.rs` | event at now counts in today, week, month, total |
-| `event_yesterday_not_today_but_in_week_and_month` | native | `time.rs` | 24 h old event skips today, hits week + month |
-| `event_eight_days_ago_only_in_month` | native | `time.rs` | >7 days old skips week, still in month |
-| `event_before_month_start_only_in_total` | native | `time.rs` | event before month start only hits total |
-| `mixed_events_correct_counts` | native | `time.rs` | combination of all boundary cases |
-| `stale_boundaries_miscount_crossed_day` | native | `time.rs` | same event counted as today yesterday is NOT today with current bounds |
-| `topic_header_counts_round_trip` | native | `time.rs` | `TopicHeader::counts` / `set_counts` map to the four `count_*` fields |
-| `with_added_event_now_bumps_every_period` | native | `time.rs` | an event at now bumps today, week, month and total |
-| `with_added_event_yesterday_skips_today` | native | `time.rs` | a 24 h old event bumps week, month, total but not today |
-| `with_added_event_future_counts_month_but_not_week` | native | `time.rs` | a future event (manual add) is outside the rolling week but in the month |
-| `with_added_event_keeps_identity` | native | `time.rs` | id and name are carried over unchanged |
-| `merge_new_events_skips_duplicates` | native | `time.rs` | import dedup by timestamp, against stored events and within the file |
-| `merge_new_events_all_new` | native | `time.rs` | nothing stored yet → everything is new, 0 duplicates |
-| `validate_topic_name_trims` | native | `time.rs` | surrounding whitespace is removed |
-| `validate_topic_name_rejects_empty` | native | `time.rs` | blank names are rejected |
-| `validate_topic_name_rejects_duplicate_ignoring_case` | native | `time.rs` | "running" clashes with "Running" |
-| `validate_topic_name_allows_own_name` | native | `time.rs` | keeping a topic's own name is fine (caller passes only *other* names) |
-| `move_item_up_and_down` | native | `time.rs` | ▲/▼ swap with the neighbour |
-| `move_item_at_the_ends_is_a_no_op` | native | `time.rs` | first ▲ / last ▼ / out-of-range index change nothing |
-| `sort_topics_by_position_then_name` | native | `time.rs` | topic order: `position`, then name (legacy records are all 0) |
-| `bucket_counts_assigns_by_half_open_ranges` | native | `time.rs` | chart buckets are `[start, next_start)`; last bucket ends at `end` |
-| `bucket_counts_ignores_out_of_range` | native | `time.rs` | events before the first bucket or at/after `end` are not counted |
-| `average_interval_needs_two_events` | native | `time.rs` | 0 or 1 events → `None` |
-| `average_interval_is_span_over_gaps` | native | `time.rs` | `(max − min) / (n − 1)`, independent of input order |
-| `format_interval_picks_a_readable_unit` | native | `time.rs` | "every 12 min" / "5 h" / "2.3 days" / "day" / "3 weeks" / "minute" |
-| `map_url_formats_coordinates` | native | `time.rs` | OpenStreetMap URL with 6-decimal lat/lon |
-| `map_url_negative_coordinates_and_rounding` | native | `time.rs` | negative coordinates; rounding to 6 decimals |
-| `event_row_without_note_deserializes` | native | `time.rs` | legacy rows/backups without `note` still load (`note: None`) |
-| `event_row_note_round_trips` | native | `time.rs` | `note` survives JSON serialisation |
-| `topic_header_serde_round_trip` | native | `time.rs` | `TopicHeader` serialises and deserialises correctly |
-| `event_row_serde_round_trip` | native | `time.rs` | `EventRow` serialises and deserialises correctly |
-| `bulk_export_serde_round_trip` | native | `time.rs` | `BulkExport` + `TopicExport` round-trip through JSON |
-| `parse_bulk_import_valid` | native | `time.rs` | valid JSON deserialises to `BulkExport` with correct fields |
-| `parse_bulk_import_invalid_returns_none` | native | `time.rs` | malformed JSON and missing fields return `None` |
-| `parse_bulk_import_rejects_unknown_version` | native | `time.rs` | a backup with `version != 1` is rejected |
-| `count_noun_singular_and_plural` | native | `import.rs` | "1 topic" / "3 topics" |
+| `empty_events_all_zero` | native | `model.rs` | `event_row_counts` returns all zeros for empty input |
+| `event_in_today_counts_all_periods` | native | `model.rs` | event at now counts in today, week, month, total |
+| `event_yesterday_not_today_but_in_week_and_month` | native | `model.rs` | 24 h old event skips today, hits week + month |
+| `event_eight_days_ago_only_in_month` | native | `model.rs` | >7 days old skips week, still in month |
+| `event_before_month_start_only_in_total` | native | `model.rs` | event before month start only hits total |
+| `mixed_events_correct_counts` | native | `model.rs` | combination of all boundary cases |
+| `stale_boundaries_miscount_crossed_day` | native | `model.rs` | same event counted as today yesterday is NOT today with current bounds |
+| `topic_header_counts_round_trip` | native | `model.rs` | `TopicHeader::counts` / `set_counts` map to the four `count_*` fields |
+| `with_added_event_now_bumps_every_period` | native | `model.rs` | an event at now bumps today, week, month and total |
+| `with_added_event_yesterday_skips_today` | native | `model.rs` | a 24 h old event bumps week, month, total but not today |
+| `with_added_event_future_counts_month_but_not_week` | native | `model.rs` | a future event (manual add) is outside the rolling week but in the month |
+| `with_added_event_keeps_identity` | native | `model.rs` | id and name are carried over unchanged |
+| `merge_new_events_skips_duplicates` | native | `backup.rs` | import dedup by timestamp, against stored events and within the file |
+| `merge_new_events_all_new` | native | `backup.rs` | nothing stored yet → everything is new, 0 duplicates |
+| `validate_topic_name_trims` | native | `topics.rs` | surrounding whitespace is removed |
+| `validate_topic_name_rejects_empty` | native | `topics.rs` | blank names are rejected |
+| `validate_topic_name_rejects_duplicate_ignoring_case` | native | `topics.rs` | "running" clashes with "Running" |
+| `validate_topic_name_allows_own_name` | native | `topics.rs` | keeping a topic's own name is fine (caller passes only *other* names) |
+| `move_item_up_and_down` | native | `topics.rs` | ▲/▼ swap with the neighbour |
+| `move_item_at_the_ends_is_a_no_op` | native | `topics.rs` | first ▲ / last ▼ / out-of-range index change nothing |
+| `sort_topics_by_position_then_name` | native | `topics.rs` | topic order: `position`, then name (legacy records are all 0) |
+| `bucket_counts_assigns_by_half_open_ranges` | native | `stats_calc.rs` | chart buckets are `[start, next_start)`; last bucket ends at `end` |
+| `bucket_counts_ignores_out_of_range` | native | `stats_calc.rs` | events before the first bucket or at/after `end` are not counted |
+| `average_interval_needs_two_events` | native | `stats_calc.rs` | 0 or 1 events → `None` |
+| `average_interval_is_span_over_gaps` | native | `stats_calc.rs` | `(max − min) / (n − 1)`, independent of input order |
+| `format_interval_picks_a_readable_unit` | native | `stats_calc.rs` | "every 12 min" / "5 h" / "2.3 days" / "day" / "3 weeks" / "minute" |
+| `map_url_formats_coordinates` | native | `geo.rs` | OpenStreetMap URL with 6-decimal lat/lon |
+| `map_url_negative_coordinates_and_rounding` | native | `geo.rs` | negative coordinates; rounding to 6 decimals |
+| `event_row_without_note_deserializes` | native | `model.rs` | legacy rows/backups without `note` still load (`note: None`) |
+| `event_row_note_round_trips` | native | `model.rs` | `note` survives JSON serialisation |
+| `topic_header_serde_round_trip` | native | `model.rs` | `TopicHeader` serialises and deserialises correctly |
+| `event_row_serde_round_trip` | native | `model.rs` | `EventRow` serialises and deserialises correctly |
+| `bulk_export_serde_round_trip` | native | `backup.rs` | `BulkExport` + `TopicExport` round-trip through JSON |
+| `parse_bulk_import_valid` | native | `backup.rs` | valid JSON deserialises to `BulkExport` with correct fields |
+| `parse_bulk_import_invalid_returns_none` | native | `backup.rs` | malformed JSON and missing fields return `None` |
+| `parse_bulk_import_rejects_unknown_version` | native | `backup.rs` | a backup with `version != 1` is rejected |
+| `bulk_export_json_parses_back` | native | `backup.rs` | our own JSON export imports again (ids, events) |
+| `normalize_import_line_pads_and_cuts_milliseconds` | native | `backup.rs` | `YYYY-MM-DD HH:MM:SS[.f…]` → local ISO with exactly 3 fraction digits |
+| `normalize_import_line_rejects_blank_and_dateless_lines` | native | `backup.rs` | blank / no space → `None` |
+| `normalize_import_line_rejects_non_digit_fraction_without_panicking` | native | `backup.rs` | `…00.1€` (multi-byte) used to panic in a byte slice; now `None` |
+| `format_topic_export_sorts_oldest_first` | native | `backup.rs` | plain-text export lines, oldest first, `….mmm000` |
+| `local_parts_formats_pad_every_field` | native | `time.rs` | `LocalParts`: `datetime_local` / `display` / `export_line` / `date` formats |
+| `other_names_skips_the_given_topic` | native | `topics.rs` | names of all topics but one (or all with `""`) |
+| `next_position_is_after_the_last_topic` | native | `topics.rs` | `max(position) + 1`, 0 for an empty list |
+| `index_of_name_ignores_case_and_whitespace` | native | `topics.rs` | an import of "running" belongs to topic "Running" |
+| `plan_import_rekeys_new_rows_and_counts_all` | native | `import.rs` | duplicates dropped, new rows get fresh ids + the topic id, counts cover old + new |
+| `backup_message_notes_failures` | native | `import.rs` | backup toast text, with " – some topics failed" |
+| `count_noun_singular_and_plural` | native | `text.rs` | "1 topic" / "3 topics" |
 | `import_message_with_duplicates` | native | `import.rs` | toast text incl. "(15 duplicates skipped)" |
 | `import_message_singular` | native | `import.rs` | singular nouns in the toast text |
 | `import_message_without_duplicates` | native | `import.rs` | no parenthetical when nothing was skipped |
-| `parse_add_param_raw_present` | native | `app.rs` | `?add=` param is extracted correctly, including encoded values |
-| `parse_add_param_raw_absent` | native | `app.rs` | missing / non-matching params return `None` |
+| `parse_add_param_raw_present` | native | `deep_link.rs` | `?add=` param is extracted correctly, including encoded values |
+| `parse_add_param_raw_absent` | native | `deep_link.rs` | missing / non-matching params return `None` |
+| `back_swipe_needs_edge_start_and_mostly_horizontal_move` | native | `gestures.rs` | swipe-back: starts < 40 px from the edge, > 50 px right, more horizontal than vertical |
+| `row_swipe_thresholds` | native | `gestures.rs` | row swipe: < −50 px reveals Delete, > 20 px hides it |
+| `counts_summary_lists_every_period` | native | `topic_card.rs` | "1 today · 2 wk · 3 mo · 40 total" |
+| `location_values_format_units_and_missing_fields` | native | `event_detail.rs` | coordinates to 6 places with °, units after a space, "—" when missing |
+| `column_path_rounds_the_top_only` | native | `stats.rs` | SVG column path; corner radius capped by a short column |
 | `chat_renders_full_template` | native | `templates.rs` (TEA) | all placeholders appear in the Chat output |
 | `chat_with_empty_inputs_preserves_structure` | native | `templates.rs` (TEA) | empty inputs keep template frame intact |
 | `email_subject_renders_correctly` | native | `templates.rs` (TEA) | subject line matches expected format |
@@ -144,12 +160,14 @@ failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 | `days_until_next_saturday_every_weekday` | native | `date.rs` (TEA) | 1–7 days ahead for every weekday; Saturday → next week |
 | `format_de_date_pads_day_and_month` | native | `date.rs` (TEA) | `DD.MM.YYYY` with zero-padded day and month |
 | `settings_from_inputs_trims_and_falls_back_to_defaults` | native | `templates.rs` (TEA) | `Settings::from_inputs`: blank fields → defaults, others trimmed |
-| `parse_valid_import_line` | WASM | `time.rs` | valid timestamp line parses to an `EventRow` |
-| `parse_empty_import_line_returns_none` | WASM | `time.rs` | empty / blank lines return `None` |
-| `parse_malformed_import_line_returns_none` | WASM | `time.rs` | bad input returns `None` |
+| `parse_valid_import_line` | WASM | `backup.rs` | valid timestamp line parses to an `EventRow` |
+| `parse_empty_import_line_returns_none` | WASM | `backup.rs` | empty / blank lines return `None` |
+| `parse_malformed_import_line_returns_none` | WASM | `backup.rs` | bad input returns `None` |
 | `format_timestamp_has_expected_shape` | WASM | `time.rs` | output is 21-char `DD.MM.YYYY - HH:MM:SS` |
 | `format_timestamp_shape_is_stable_for_any_valid_iso` | WASM | `time.rs` | shape holds for a second ISO input |
-| `now_timestamp_returns_iso_utc_string` | WASM | `time.rs` | non-empty, contains `T`, ends with `Z` |
+| `iso_string_is_utc_iso_8601` | WASM | `time.rs` | `iso_string`: non-empty, contains `T`, ends with `Z` |
+| `event_row_now_stamps_the_current_instant` | WASM | `time.rs` | `EventRow::now`: fresh id, given topic, `timestamp` and `timestamp_ms` are the same instant |
+| `parse_local_datetime_accepts_input_values_only` | WASM | `time.rs` | a `datetime-local` value parses; empty / garbage → `None` |
 | `now_local_datetime_str_has_expected_shape` | WASM | `time.rs` | 19-char `YYYY-MM-DDTHH:MM:SS` layout |
 | `new_id_is_uuid_v4` | WASM | `time.rs` | ID is a version-4 UUID (`crypto.randomUUID()`) |
 | `local_datetime_str_round_trips_to_the_second` | WASM | `time.rs` | `datetime-local` value parses back to the same second |
@@ -160,33 +178,37 @@ failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 | `time_boundaries_ordering_invariants` | WASM | `time.rs` | `today_start ≤ now < today_end`, `month_start ≤ now`, `week_start ≤ now` |
 | `time_boundaries_today_span_is_exactly_one_day` | WASM | `time.rs` | `today_end − today_start == 86 400 000` |
 | `time_boundaries_week_start_is_seven_days_before_now` | WASM | `time.rs` | `now − week_start == 7 × 86 400 000` |
-| `export_topic_does_not_panic` | WASM | `time.rs` | smoke test: empty slice + one-event slice don't panic |
+| `export_topic_does_not_panic` | WASM | `backup.rs` | smoke test: empty slice + one-event slice don't panic |
 | `idb_save_and_load_topic` | WASM | `db.rs` | save a `TopicHeader`, reload, verify presence |
 | `idb_add_and_load_events` | WASM | `db.rs` | add event, load by topic ID, verify it exists |
 | `idb_delete_event` | WASM | `db.rs` | add event, delete it, verify not found |
 | `idb_delete_topic_cascades` | WASM | `db.rs` | deleting a topic removes its header and all its events |
 | `idb_save_topic_header_overwrites` | WASM | `db.rs` | saving same topic ID twice overwrites counts (upsert) |
 | `idb_load_events_sorted_descending` | WASM | `db.rs` | `load_events_for_topic` returns events newest-first |
-| `idb_refresh_topic_counts` | WASM | `db.rs` | `refresh_topic_counts_idb` replaces stale counts with correct recomputed values |
+| `idb_refresh_topic_counts` | WASM | `db.rs` | `refresh_topic_counts` replaces stale counts with correct recomputed values |
 | `idb_add_event_and_update_header_atomic` | WASM | `db.rs` | event and header written atomically; both present in IDB after success |
 | `idb_update_event_does_not_resurrect_deleted_event` | WASM | `db.rs` | updating an event deleted meanwhile writes nothing |
-| `idb_update_event_overwrites_existing_event` | WASM | `db.rs` | `update_event_idb` overwrites an existing event in place |
-| `idb_update_event_changes_timestamp_and_counts` | WASM | `db.rs` | moving an event 3 days back → today 0, week 1 after `refresh_topic_counts_idb` |
-| `idb_enrich_gps_keeps_note` | WASM | `db.rs` | a note written while the GPS fix was pending survives `enrich_gps_idb` |
+| `idb_update_event_overwrites_existing_event` | WASM | `db.rs` | `update_event` overwrites an existing event in place |
+| `idb_update_event_changes_timestamp_and_counts` | WASM | `db.rs` | moving an event 3 days back → today 0, week 1 after `refresh_topic_counts` |
+| `idb_enrich_gps_keeps_note` | WASM | `db.rs` | a note written while the GPS fix was pending survives `enrich_gps` |
 | `idb_enrich_gps_skips_deleted_event` | WASM | `db.rs` | a GPS fix for a deleted event writes nothing, returns `None` |
 | `idb_open_failure_returns_err` | WASM | `db.rs` | a rejected IDB open (version downgrade) returns `Err` instead of panicking |
-| `topic_signal_outlives_disposed_handler_scope` | WASM | `app.rs` | `new_topic_signal` survives disposal of the scope it was created in |
+| `topic_signal_outlives_disposed_handler_scope` | WASM | `context.rs` | `new_topic_signal` survives disposal of the scope it was created in |
+| `armed_holds_one_row_at_a_time` | WASM | `context.rs` | `Armed`: arming one row disarms the other; `toggle` / `disarm` only touch the armed row |
+| `manual_add_rejects_invalid_date_with_a_message` | WASM | `topic_detail.rs` | manual add of an unparsable time → "Invalid date" (shown as a toast, sheet stays open) |
 | `undo_logged_event_restores_counts` | WASM | `logging.rs` | Undo deletes the logged event and brings counts back to 0 |
 | `idb_add_events_bulk_writes_all` | WASM | `db.rs` | 50 rows written in one transaction are all stored |
 | `idb_add_events_bulk_empty_is_ok` | WASM | `db.rs` | bulk insert of nothing commits |
 | `idb_save_topic_headers_persists_positions` | WASM | `db.rs` | batch-saved positions come back sorted from `load_topic_headers` |
-| `idb_count_topic_events_matches_event_row_counts` | WASM | `db.rs` | index counts (`count_topic_events_idb`) equal `event_row_counts` for today / 3 d / 10 d / last month / future events |
+| `idb_count_topic_events_matches_event_row_counts` | WASM | `db.rs` | index counts (`count_topic_events`) equal `event_row_counts` for today / 3 d / 10 d / last month / future events |
 | `idb_upgrade_v1_to_v2_keeps_data_and_indexes_it` | WASM | `db.rs` | a v1 DB opened with the v2 schema keeps its events and counts them via `by_topic_time` |
 | `idb_delete_topic_with_many_events` | WASM | `db.rs` | deleting a topic with 2 000 events removes them all, other topics untouched |
+| `idb_load_all_topics_with_events_groups_by_topic` | WASM | `db.rs` | one read: topics in display order, each with its events newest first |
+| `import_matches_topic_name_ignoring_case` | WASM | `import.rs` | importing "running" adds to "Running" instead of creating a second topic |
 | `next_saturday_is_a_saturday_in_the_future` | WASM | `date.rs` (TEA) | the default date parses, is a Saturday and lies in the future |
 | `storage_round_trip` | WASM | `storage.rs` (TEA) | `localStorage` save + load, incl. newlines |
 | `storage_missing_key_is_none` | WASM | `storage.rs` (TEA) | unknown key → `None` |
-| `refresh_all_counts_corrects_stale_signal` | WASM | `app.rs` | `refresh_all_topic_counts` updates stale Leptos signals to match recomputed IDB counts |
+| `refresh_all_counts_corrects_stale_signal` | WASM | `startup.rs` | `refresh_all_topic_counts` updates stale Leptos signals to match recomputed IDB counts |
 | `test_inline_bodies_skip_external_scripts` | Python | `test_csp.py` | only `<script>` elements without `src` are hashed |
 | `test_hash_source_matches_known_value` | Python | `test_csp.py` | sha256 source matches the CSP spec's example |
 | `test_secure_page_puts_policy_first_in_head` | Python | `test_csp.py` | meta is the first `<head>` child, lists both hashes, no `unsafe-inline`, rest untouched |
@@ -224,8 +246,8 @@ Every new feature **must** follow the red → green → refactor cycle:
 
 | Logic touches… | Use |
 |---|---|
-| Pure Rust (no JS APIs, no `web-sys`) | `#[test]` in the relevant module (`time.rs`, etc.) — runs with `cargo test --lib` |
-| JS APIs / `web-sys` / IndexedDB | `#[wasm_bindgen_test]` in the relevant module — runs with `wasm-pack test` |
+| Pure Rust (no JS APIs, no `web-sys`) | `#[test]` in the module's `mod tests` (`model.rs`, `topics.rs`, …) — runs with `cargo test --lib` |
+| JS APIs / `web-sys` / IndexedDB | `#[wasm_bindgen_test]` in the module's `#[cfg(all(test, target_arch = "wasm32"))] mod wasm_tests` — runs with `wasm-pack test` |
 | Build scripts (`tools/_shared/*.py`) | `unittest` in `tools/_shared/test_*.py` |
 
 Prefer native tests wherever possible; they are faster and need no browser.
@@ -278,16 +300,29 @@ To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 | File | Purpose |
 |------|---------|
 | `tools/trackit/src/main.rs` | Entry point — mounts the Leptos app |
-| `tools/trackit/src/app.rs` | `App` root: context types, startup, `?add=` deep links, foreground recount (`refresh_all_topic_counts`), `new_topic_signal` |
-| `tools/trackit/src/topic_card.rs` | `TopicCard`: one list row (log, rename, ▲/▼, delete) |
-| `tools/trackit/src/topic_detail.rs` | `TopicDetail`: event list, export/import, manual add |
-| `tools/trackit/src/event_detail.rs` | `EventDetail`: time, note and location of one event |
-| `tools/trackit/src/stats.rs` | `StatsCard`: per-day/week column chart, average interval |
+| `tools/trackit/src/app.rs` | `App` root: provides the state, starts `boot`, lays out the three screens |
+| `tools/trackit/src/context.rs` | Context types (`TopicList`, `Editing`, `Nav`, `PendingDelete(Armed)`, `DetailEvents`, `AppOwner`), `ctx::<T>()`, `find_topic`, `new_topic_signal`, `provide_app_state` |
+| `tools/trackit/src/startup.rs` | `boot` (open DB, load headers, apply `?add=`), `refresh_all_topic_counts`, `install_foreground_refresh` |
+| `tools/trackit/src/deep_link.rs` | `?add=` links: `parse_add_param_raw`, `read_add_param`, `apply_add`, `strip_query` |
+| `tools/trackit/src/header.rs` | `NavHeader` (‹ Back headers), `OverviewHeader` with `BackupButtons` and `AddTopicBar` |
+| `tools/trackit/src/topic_list.rs` | `TopicListView`: loading / storage error / empty state and the `TopicCard`s |
+| `tools/trackit/src/topic_card.rs` | `TopicCard`: one list row (log, rename, ▲/▼, delete); `counts_summary` |
+| `tools/trackit/src/topic_detail.rs` | `TopicDetail` (stats, list, export), `EventListItem`, `ManualAddSheet` |
+| `tools/trackit/src/event_detail.rs` | `EventDetail`: `EventEditCard` (time, note), `LocationCard`, `DetailRow` |
+| `tools/trackit/src/stats.rs` | `StatsCard`: per-day/week column chart (`StatsPeriod`), average interval |
+| `tools/trackit/src/gestures.rs` | `swipe_back` handlers; pure `is_back_swipe` / `row_swipe` thresholds |
 | `tools/trackit/src/toasts.rs` | `Toast`, `Toasts`, `ToastBar` |
-| `tools/trackit/src/logging.rs` | `get_gps`, `record_event`, `undo_logged_event` |
-| `tools/trackit/src/import.rs` | `import_into_topic`, `ImportOutcome`, toast text, `other_topic_names`, `next_position` |
-| `tools/trackit/src/db.rs` | IndexedDB access via `rexie` |
-| `tools/trackit/src/time.rs` | Timestamp helpers, count computation, import/export |
+| `tools/trackit/src/logging.rs` | `record_event` (atomic write, then GPS fix), `undo_logged_event`, `show_logged_toast` ("Logged in X · Undo") |
+| `tools/trackit/src/import.rs` | `import_into_topic`, `import_backup`, pure `plan_import`, `ImportOutcome`, toast text; `other_topic_names` / `next_position` over the `TopicList` |
+| `tools/trackit/src/db.rs` | IndexedDB via `rexie`: schema + store/index names, `set_db` / `get_db`, one function per read/write (`db::save_topic_header`, `db::delete_topic`, …) |
+| `tools/trackit/src/model.rs` | *Pure.* `TopicHeader`, `EventRow`, `Bounds`, `Counts`, `event_row_counts`, `with_added_event`, `DAY_MS` |
+| `tools/trackit/src/topics.rs` | *Pure.* Topic name rules (`same_name`, `validate_topic_name`, `index_of_name`), `other_names`, `next_position`, `move_item`, `sort_topics` |
+| `tools/trackit/src/stats_calc.rs` | *Pure.* `bucket_counts`, `average_interval_ms`, `format_interval` (the numbers behind `stats.rs`) |
+| `tools/trackit/src/backup.rs` | Import/export formats: plain-text lines (`normalize_import_line`, `parse_import_line`, `format_topic_export`, `export_topic`) and the JSON backup (`BulkExport`, `bulk_export_json`, `parse_bulk_import`, `export_all`), `merge_new_events` |
+| `tools/trackit/src/time.rs` | The clock and local calendar: `LocalParts` (pure formats), `iso_string`, `new_id`, `EventRow::now` / `::at`, `parse_local_datetime`, `time_boundaries`, `day_starts` / `week_starts`, `short_day_label` |
+| `tools/trackit/src/geo.rs` | `GpsFix`, `get_gps`, `map_url` |
+| `tools/trackit/src/files.rs` | `picked_file` + `read_text` (`Blob::text`) for file inputs, `download_text` (Blob + temporary `<a download>`) |
+| `tools/trackit/src/text.rs` | `count_noun` |
 | `tools/trackit/src/lib.rs` | Re-exports for the `trackitlib` rlib crate |
 | `tools/tech-event-announce/src/app.rs` | `App` (form, one trimmed `Draft` memo), `TextField`, `OutputCard` (copy, share, mailto link, optional `(limit, count fn)` counter) |
 | `tools/tech-event-announce/src/templates.rs` | *Pure.* The four texts (chat, e-mail subject / body, Mastodon) and `Settings` (`from_inputs`, `DEFAULT_TIME`, `DEFAULT_SIGNATURE`); the e-mail body wraps the chat text |
@@ -339,18 +374,25 @@ Rust edition: **2024**.
 
 Each tool is a single-page PWA built with **Leptos** (CSR/WASM) and **Trunk**, a separate crate
 under `tools/<name>/` (entry point `src/main.rs`, root component in `src/app.rs`). **trackit** keeps its data
-in IndexedDB (`db.rs`) with logic in `time.rs`; **tech-event-announce** is stateless apart from a
+in IndexedDB (`db.rs`) with its records and counting rules in the pure modules `model.rs` / `topics.rs` /
+`stats_calc.rs` / `backup.rs`; **tech-event-announce** is stateless apart from a
 `localStorage` draft (`storage.rs`) and pure text templates (`templates.rs`). They share only
 the shell in `tools/_shared/` (service worker, base CSS, SW registration). The sections below
 describe trackit unless they say otherwise.
 
 ### Data layer
 
-Persistence is **IndexedDB** via `rexie`, accessed through a thread-local handle:
+Persistence is **IndexedDB** via `rexie`, accessed through a private thread-local handle that
+startup fills with `db::set_db` and everything else reads with `db::get_db`:
 
 ```
-thread_local! { static DB: RefCell<Option<Rexie>> }
+thread_local! { static DB: RefCell<Option<Rc<Rexie>>> }
 ```
+
+Each `db::` function opens its own transaction from a few building blocks (`store_tx`, `put`,
+`decode_all`, `topic_key`, `commit`; store and index names are constants) and reports failure as
+`None` / `false` / an empty list. The records themselves (`TopicHeader`, `EventRow`) live in
+`model.rs`, which has no browser dependencies.
 
 Two IDB stores:
 - `topics` — keyed by `id`, holds `TopicHeader` (name + pre-computed counts)
@@ -361,15 +403,15 @@ Schema version is `DB_VERSION` (2; `by_topic_time` was added in 2). Rexie's buil
 declared indexes on an existing store during the upgrade, so existing data is indexed
 automatically.
 
-`TopicHeader.position` (`#[serde(default)]`, so older records load as 0) orders the topic list; `load_topic_headers` returns topics sorted by `(position, name)` and `save_topic_headers_idb` rewrites positions in one transaction after a ▲/▼ move. New topics get `max + 1`. Ids come from `crypto.randomUUID()` (fallback: timestamp + random outside secure contexts).
+`TopicHeader.position` (`#[serde(default)]`, so older records load as 0) orders the topic list; `load_topic_headers` returns topics sorted by `(position, name)` and `db::save_topic_headers` rewrites positions in one transaction after a ▲/▼ move. New topics get `max + 1`. Ids come from `crypto.randomUUID()` (fallback: timestamp + random outside secure contexts).
 
-Counts (today / week / month / total) are stored **denormalized** in `TopicHeader` and recomputed whenever events are added, deleted, or imported. `time_boundaries()` returns a `Bounds` struct, `event_row_counts()` a `Counts` struct; a single new event is applied with `with_added_event()`. Recounting does not load events: `count_topic_events_idb` runs `index.count` key ranges on `by_topic_time` (and `by_topic` for the total) for any number of topics in one readonly transaction, with the same half-open bounds as `Counts::of_event`; `refresh_topic_counts_idb` (one topic) uses it too and only writes the header if the counts changed.
+Counts (today / week / month / total) are stored **denormalized** in `TopicHeader` and recomputed whenever events are added, deleted, or imported. `time_boundaries()` returns a `Bounds` struct, `event_row_counts()` a `Counts` struct; a single new event is applied with `with_added_event()`. Recounting does not load events: `db::count_topic_events` runs `index.count` key ranges on `by_topic_time` (and `by_topic` for the total) for any number of topics in one readonly transaction, with the same half-open bounds as `Counts::of_event`; `db::refresh_topic_counts` (one topic) uses it too and only writes the header if the counts changed.
 
-Deleting a topic (`delete_topic_idb`) fetches only the primary keys of its events (`get_all_keys` on `by_topic`) and issues all deletes plus the header delete in one transaction (`join_all`). Imports serialise all rows first and `join_all` the puts; they stay bound by IndexedDB's own write speed (~18 s for 40 000 events in headless Chromium).
+Deleting a topic (`db::delete_topic`) fetches only the primary keys of its events (`get_all_keys` on `by_topic`) and issues all deletes plus the header delete in one transaction (`join_all`). Imports serialise all rows first and `join_all` the puts; they stay bound by IndexedDB's own write speed (~18 s for 40 000 events in headless Chromium).
 
-Logging an event (`record_event` in `logging.rs`) writes the event and the bumped header in one transaction, then attaches a GPS fix in the background via `enrich_gps_idb`: it reads the *stored* row and sets only the GPS fields (so a note typed meanwhile is kept), and writes nothing if the event was deleted while waiting.
+Logging an event (`record_event` in `logging.rs`) writes the event and the bumped header in one transaction, then attaches a GPS fix in the background via `db::enrich_gps`: it reads the *stored* row and sets only the GPS fields (so a note typed meanwhile is kept), and writes nothing if the event was deleted while waiting.
 
-`EventRow.note` (`#[serde(default)]`) is an optional free-text note. Note and time edits in the event detail screen go through `update_event_idb` (writes only if the event still exists); a time edit then recomputes the topic's counts with `refresh_topic_counts_idb`.
+`EventRow.note` (`#[serde(default)]`) is an optional free-text note. Note and time edits in the event detail screen go through `db::update_event` (writes only if the event still exists); a time edit then recomputes the topic's counts with `db::refresh_topic_counts`.
 
 ### Statistics (topic detail)
 
@@ -377,29 +419,34 @@ Logging an event (`record_event` in `logging.rs`) writes the event and the bumpe
 
 ### Reactive model
 
-Leptos signals are the only state:
+Leptos signals are the only state. `provide_app_state()` (`context.rs`) creates every context value,
+each a `Copy` newtype so lookups never confuse two signals of one type; components read them with
+`ctx::<T>()`:
 - `TopicList` = `RwSignal<Vec<RwSignal<TopicHeader>>>` — outer signal changes on add/remove, inner signals change when counts change (avoids full list re-renders)
-- Three newtype-wrapped `RwSignal<bool>` passed via Leptos context: `Editing`, `ShowDetail`, `ShowEventDetail`
-- `PendingDelete(RwSignal<Option<String>>)` in context: topic whose "−" was tapped and now shows the red "Delete" confirm button; cleared when edit mode ends. Edit mode is also left automatically when the last topic is deleted.
+- `Editing(RwSignal<bool>)`: the overview's edit mode
+- `Nav { show_detail, topic_id, show_event, event }`: which screens are pushed and what they show; `open_topic` / `open_event` / `back_from_*` set each pair together
+- `PendingDelete(Armed)`: topic whose "−" was tapped and now shows the red "Delete" confirm button; cleared when edit mode ends. Edit mode is also left automatically when the last topic is deleted. `Armed` (one revealed row id) also holds the swiped event in `TopicDetail`.
+- `AppOwner`: the `App`'s `Owner`, for creating topic signals from handlers
 - `Toasts` (Copy handle: `RwSignal<Option<Toast>>` + generation counter) in context; `<ToastBar/>` renders it in an `aria-live` region and hides it after 4 s. `Toast.undo` is an `Arc<dyn Fn>`, deliberately not a Leptos `Callback` (see Gotchas). Used for "Logged in X · Undo" and import summaries.
 - Per-`TopicCard` local state: `renaming: RwSignal<Option<String>>` (inline rename draft in edit mode)
-- `App` keeps `db_ready: RwSignal<bool>` and `db_error: RwSignal<Option<String>>` locally; `open_db()` returns `Result` and a failure renders a "Storage unavailable" message
-- Topic signals are created only via `new_topic_signal(&app_owner, h)` so they are owned by `App` (see Gotchas)
-- `RwSignal<Option<EventRow>>` in context holds the event currently open in the event detail screen
+- `App` keeps `ready: RwSignal<bool>` and `error: RwSignal<Option<String>>` locally (set by `startup::boot`); `open_db()` returns `Result` and a failure renders a "Storage unavailable" message
+- Topic signals are created only via `AppOwner::topic_signal(h)` (`new_topic_signal`) so they are owned by `App` (see Gotchas)
 - `DetailEvents { page, all }` in context: the events of the topic open in the detail screen (`all` = every event newest first, feeds the chart; `page` = visible prefix). Shared with the event detail screen so edits and GPS fixes show up in the list (`insert` / `replace` / `remove` / `show_enriched` keep it sorted).
 - `StatsCard` local state: `period` (30 days / 12 weeks) and the selected column
 
 IDB calls always happen inside `spawn_local` (async on the WASM event loop).
 
-Startup shows the stored headers as soon as they are loaded, then calls `refresh_all_topic_counts` (index counts for all topics in one transaction; only changed signals are updated and only changed headers saved, in one transaction). A `visibilitychange` listener registered on `document` inside `App()` runs the same recount every time the page returns to the foreground (`!document.hidden`), so the rolling 7-day count is never stale. The `Closure` is intentionally leaked (`.forget()`) because the `App` component lives for the entire page lifetime.
+Startup shows the stored headers as soon as they are loaded, then calls `refresh_all_topic_counts` (index counts for all topics in one transaction; only changed signals are updated and only changed headers saved, in one transaction). A `visibilitychange` listener registered on `document` (`startup::install_foreground_refresh`) runs the same recount every time the page returns to the foreground (`!document.hidden`), so the rolling 7-day count is never stale. The `Closure` is intentionally leaked (`.forget()`) because the `App` component lives for the entire page lifetime.
 
 ### Import / export format
+
+Files are read with `files::picked_file` + `read_text` (`Blob::text`) and offered with `files::download_text`.
 
 **Per-topic (plain-text):** one timestamp per line: `YYYY-MM-DD HH:MM:SS.mmm000`. Import parses via `js_sys::Date`; export triggers a browser download via a `Blob` URL. Accessible via the `↑` / export button inside the topic detail screen.
 
 **Bulk (JSON):** a single `trackit-YYYY-MM-DD.json` file containing all topics and all their events. Structure: `{ version: 1, topics: [{ id, name, events: [...EventRow] }] }`, topics in display order. Counts are excluded (recomputed on import). Accessible via the `⬇` (export) and `⬆` (import) buttons in the main header. A file with any other `version` is rejected.
 
-Both imports go through `import_into_topic` (`import.rs`): match the topic by name (or create it at the end of the list), dedup by `timestamp` via `merge_new_events` (also within the file), give new rows fresh ids, write them in **one** transaction (`add_events_bulk_idb`), then recompute counts. A toast reports the result ("Imported 120 events into Running (15 duplicates skipped)", or "Not a trackit backup").
+The formats are in `backup.rs`. Both imports go through `import_into_topic` (`import.rs`; a backup loops over its topics in `import_backup`): match the topic by name ignoring case and surrounding whitespace (`topics::same_name`, the rule topic names are validated with) or create it at the end of the list, then `plan_import` dedups by `timestamp` via `merge_new_events` (also within the file), gives new rows fresh ids and computes the counts; the rows are written in **one** transaction (`db::add_events_bulk`). The bulk export reads everything in one transaction (`db::load_all_topics_with_events`). A toast reports the result ("Imported 120 events into Running (15 duplicates skipped)", or "Not a trackit backup").
 
 ### URL actions (Apple Shortcuts / deep links)
 
