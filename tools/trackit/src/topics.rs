@@ -152,6 +152,16 @@ mod tests {
     }
 
     #[test]
+    fn index_of_name_ignores_case_and_whitespace() {
+        // An import of "running.txt" belongs to the existing "Running", just
+        // as validate_topic_name would reject creating "running" next to it.
+        let list = [header("a", "Yoga", 0), header("b", "Running", 1)];
+        assert_eq!(index_of_name(&list, "running"), Some(1));
+        assert_eq!(index_of_name(&list, " YOGA "), Some(0));
+        assert_eq!(index_of_name(&list, "Swim"), None);
+    }
+
+    #[test]
     fn move_item_up_and_down() {
         let mut v = vec!['a', 'b', 'c'];
         assert!(move_item(&mut v, 2, Direction::Up));

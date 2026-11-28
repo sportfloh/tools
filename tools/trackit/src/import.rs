@@ -274,3 +274,35 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, target_arch = "wasm32"))]
+mod wasm_tests {
+    use super::*;
+    use crate::db::open_db;
+    use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
+    wasm_bindgen_test_configure!(run_in_browser);
+
+    /// Importing "running.txt" adds to the existing topic "Running" instead
+    /// of creating a second topic that differs only in case.
+    #[wasm_bindgen_test]
+    async fn import_matches_topic_name_ignoring_case() {
+        let db = open_db().await.unwrap();
+        let app = Owner::new();
+        let (topic_list, running, app_owner) = app.with(|| {
+            let header = TopicHeader::new(new_id(), "Running".into());
+            let running = RwSignal::new(header);
+            let list: TopicList = RwSignal::new(vec![running]);
+            (list, running, StoredValue::new_local(app.clone()))
+        });
+        db::save_topic_header(&db, &running.get_untracked()).await;
+
+        let row = EventRow::now(String::new());
+        let outcome = import_into_topic(&db, topic_list, app_owner, "running".into(), vec![row])
+            .await
+            .expect("import writes");
+
+        assert_eq!(outcome.added, 1);
+        assert_eq!(topic_list.with_untracked(Vec::len), 1, "no second topic");
+        assert_eq!(running.get_untracked().count_total, 1);
+    }
+}
