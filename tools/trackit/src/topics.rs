@@ -56,9 +56,9 @@ pub(crate) fn next_position(headers: &[TopicHeader]) -> u32 {
         .map_or(0, |max| max + 1)
 }
 
-/// Index of the topic an import of `name` belongs to.
+/// Index of the topic an import of `name` belongs to (see `same_name`).
 pub(crate) fn index_of_name(headers: &[TopicHeader], name: &str) -> Option<usize> {
-    headers.iter().position(|h| h.name == name)
+    headers.iter().position(|h| same_name(&h.name, name))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
