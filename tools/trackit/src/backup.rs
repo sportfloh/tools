@@ -167,6 +167,15 @@ mod tests {
     }
 
     #[test]
+    fn normalize_import_line_rejects_non_digit_fraction_without_panicking() {
+        // "€" is 3 bytes: cutting the padded fraction "1€0" at byte 3 used to
+        // land inside it and panic, crashing the app on a malformed file.
+        assert_eq!(normalize_import_line("2023-11-15 12:00:00.1€"), None);
+        assert_eq!(normalize_import_line("2023-11-15 12:00:00.ä"), None);
+        assert_eq!(normalize_import_line("2023-11-15 12:00:00.12x"), None);
+    }
+
+    #[test]
     fn format_topic_export_sorts_oldest_first() {
         // A fake local clock: the stored timestamp's seconds become the hour.
         let local = |ts: &str| LocalParts {
