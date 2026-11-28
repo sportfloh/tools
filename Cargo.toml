@@ -2,6 +2,21 @@
 members = ["tools/trackit", "tools/tech-event-announce"]
 resolver = "2"
 
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+# Shared by both tools; each crate opts in with `x = { workspace = true }`.
+# web-sys features are additive, so each crate lists its own.
+[workspace.dependencies]
+leptos = { version = "0.8.23", features = ["csr"] }
+wasm-bindgen = "0.2.130"
+js-sys = "0.3.107"
+web-sys = "0.3.107"
+wasm-bindgen-futures = "0.4"
+console_error_panic_hook = "0.1.7"
+wasm-bindgen-test = "0.3"
+
 [profile.release]
 opt-level = "z"
 lto = true

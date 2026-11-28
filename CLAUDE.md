@@ -15,7 +15,7 @@ cd tools/trackit && trunk build --release
 cargo fmt
 
 # Lint (workspace root — target must be specified, all tools are WASM-only)
-cargo clippy --target wasm32-unknown-unknown -- -D warnings
+cargo clippy --target wasm32-unknown-unknown --all-targets -- -D warnings
 
 # Run native unit tests (workspace root)
 cargo test --lib
@@ -24,7 +24,8 @@ cargo test --lib
 python3 -m unittest discover -s tools/_shared
 ```
 
-The pre-commit hook (`.githooks/pre-commit`) runs `cargo fmt` then `cargo clippy`. Activate it once per clone:
+The pre-commit hook (`.githooks/pre-commit`) runs the CI `lint` checks: `cargo fmt --check` (it
+fails instead of rewriting unstaged files) then the clippy command above. Activate it once per clone:
 
 ```sh
 git config core.hooksPath .githooks
@@ -35,10 +36,12 @@ git config core.hooksPath .githooks
 `.claude/hooks/session-start.sh` runs as a SessionStart hook (only when
 `CLAUDE_CODE_REMOTE=true`) and installs everything this file refers to:
 
-- **synchronously** — Rust stable + `wasm32-unknown-unknown` + rustfmt/clippy, cargo-binstall,
-  trunk, wasm-pack, cargo-edit, ast-grep, fd, ripgrep, and a chromedriver matching the
-  preinstalled Playwright Chromium (both linked into `/opt/claude-tools/bin`, which is
-  prepended to `PATH` via `CLAUDE_ENV_FILE`)
+- **synchronously** — the Rust toolchain from `rust-toolchain.toml` (stable + `wasm32-unknown-unknown`
+  + rustfmt/clippy; rustup adds missing components on first use), cargo-binstall, trunk and
+  wasm-pack (via `scripts/install-wasm-tools.sh`), cargo-edit, ast-grep, fd, ripgrep, and a
+  chromedriver matching the preinstalled Playwright Chromium (both linked into
+  `/opt/claude-tools/bin`, which is prepended to `PATH` via `CLAUDE_ENV_FILE`). A tool that fails
+  to install is logged and skipped instead of aborting the hook.
 - **in the background** — `sem` and `weave` (no prebuilt binaries; ~10 min source build,
   log at `/tmp/claude-session-start/sem-weave.log`). When done it configures the
   `merge.weave` driver in `.git/config` and runs `sem setup`.
@@ -56,13 +59,15 @@ cd tools/trackit && wasm-pack test --headless --chrome
 cd tools/tech-event-announce && wasm-pack test --headless --chrome   # storage.rs only
 ```
 
-`ci.yml` runs on PRs: a `lint` job (CSP Python tests, `cargo fmt --check`, clippy, once for the
+Both workflows set up Rust through the composite action `.github/actions/setup-rust` (toolchain +
+Cargo cache, one `cache-key` per job). `ci.yml` runs on PRs: a `lint` job (CSP Python tests, `cargo fmt --check`, clippy, once for the
 workspace) and a `test` job per tool (matrix: native tests via `cargo test --lib -p <tool>`, then
 `wasm-pack test`). Branch protection needs the check names `lint`, `test (trackit)` and
-`test (tech-event-announce)`. `deploy.yml` runs `cargo test --lib` before building,
-so a PR merged before its CI finished still cannot deploy failing code.
+`test (tech-event-announce)`, so the matrix stays a literal list. `deploy.yml` runs
+`cargo test --lib` before building, so a PR merged before its CI finished still cannot deploy
+failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 
-### Current coverage (71 native + 43 WASM + 6 Python tests)
+### Current coverage (71 native + 43 WASM + 12 Python tests)
 
 | Test | Kind | Where | What it checks |
 |------|------|-------|----------------|
@@ -186,6 +191,12 @@ so a PR merged before its CI finished still cannot deploy failing code.
 | `test_secure_page_rejects_unexpected_inline_scripts` | Python | `test_csp.py` | a third inline script fails the build |
 | `test_inject_refuses_a_second_policy` | Python | `test_csp.py` | running the hook twice is an error |
 | `test_landing_page_meta_matches_its_style` | Python | `test_csp.py` | `tools/index.html`'s CSP hash matches its `<style>` block |
+| `test_landing_page_tokens_match_base_css` | Python | `test_csp.py` | the landing page's light/dark `--…` tokens equal `base.css`'s |
+| `test_debug_build_is_left_alone` | Python | `test_csp.py` | `main()` adds no CSP unless `TRUNK_PROFILE=release` |
+| `test_release_build_rewrites_staged_index` | Python | `test_csp.py` | `main()` rewrites `$TRUNK_STAGING_DIR/index.html` with the policy |
+| `test_release_build_with_bad_page_fails` | Python | `test_csp.py` | wrong inline-script count → exit 1 with a message |
+| `test_missing_staging_dir_is_a_clean_error` | Python | `test_csp.py` | no `TRUNK_STAGING_DIR` → exit 2, no traceback |
+| `test_landing_without_path_is_a_clean_error` | Python | `test_csp.py` | `--landing` without a path → usage, exit 2 |
 
 ## TDD Workflow
 
@@ -223,9 +234,16 @@ This is a Cargo workspace monorepo. Each tool lives under `tools/<name>/` and
 is served at `https://<host>/tools/<name>/`.
 
 ```
-Cargo.toml               ← workspace manifest + shared [profile.release]
+Cargo.toml               ← workspace manifest: [workspace.package], shared [workspace.dependencies], [profile.release]
 Cargo.lock               ← workspace lock file
-rust-toolchain.toml      ← stable + wasm32-unknown-unknown
+rust-toolchain.toml      ← stable + wasm32-unknown-unknown + rustfmt/clippy
+scripts/
+└── install-wasm-tools.sh ← pinned trunk + wasm-pack (the one place their versions live)
+.github/
+├── actions/setup-rust/  ← composite action: Rust toolchain + Cargo cache (used by both workflows)
+├── workflows/ci.yml     ← PR checks: lint + test (<tool>) matrix
+├── workflows/deploy.yml ← main → GitHub Pages
+└── dependabot.yml       ← weekly cargo + actions bumps (incl. .github/actions/*)
 .claude/
 ├── settings.json        ← hooks (SessionStart tool install, PostToolUse auto-PR) + sem MCP
 ├── hooks/session-start.sh ← provisions web sessions (toolchain, trunk, wasm-pack, search tools, sem/weave)
@@ -290,6 +308,10 @@ To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 | `futures` | 0.3 | `join_all` to issue many IDB requests in one transaction without awaiting each (trackit) |
 | `unicode-segmentation` | 1 | Grapheme counting (tech-event-announce) |
 
+Dependencies used by both tools (leptos, wasm-bindgen, js-sys, web-sys, wasm-bindgen-futures,
+console_error_panic_hook, wasm-bindgen-test) are declared once in the root `[workspace.dependencies]`;
+the crates use `x = { workspace = true }` (web-sys adds each crate's own `features`).
+
 Upgrade everything with `cargo upgrade` (cargo-edit; skips pre-releases) followed by
 `cargo update`, then run fmt / clippy / native + WASM tests. GitHub Actions and crates are
 also bumped weekly by Dependabot (`.github/dependabot.yml`).
@@ -297,9 +319,10 @@ also bumped weekly by Dependabot (`.github/dependabot.yml`).
 Tooling versions (installed by the SessionStart hook in web sessions): trunk 0.22.2,
 wasm-pack 0.15.1, ast-grep 0.45, fd 9, ripgrep 14, sem 0.25, weave 0.5.
 
-trunk and wasm-pack are **pinned** in three places that must stay in sync: `TRUNK_VERSION` in
-`.github/workflows/deploy.yml`, `WASM_PACK_VERSION` in `.github/workflows/ci.yml` (both downloaded
-as release tarballs) and the same variables in `.claude/hooks/session-start.sh`.
+trunk and wasm-pack are **pinned** in one place: `TRUNK_VERSION` / `WASM_PACK_VERSION` in
+`scripts/install-wasm-tools.sh`, which downloads the release tarballs (idempotent; skips a tool that
+already reports the pinned version). `ci.yml`, `deploy.yml` and the SessionStart hook all call it.
+Dependabot cannot see these pins; bump them by hand.
 
 Dependabot groups minor/patch updates into one weekly PR per ecosystem (cargo, actions); majors
 come as separate PRs.
@@ -505,7 +528,7 @@ Rules:
 - **Playwright Chromium path** — newer images unpack it to `chromium-*/chrome-linux64/chrome`
   (older: `chrome-linux/`); the SessionStart hook globs both.
 - **trunk via cargo-binstall** falls back to a source build that fails to compile
-  `lightningcss`; the hook downloads the release tarball instead.
+  `lightningcss`; `scripts/install-wasm-tools.sh` downloads the release tarballs instead.
 - **Signals created in event handlers die with the handler's view scope.** A `RwSignal` created
   inside e.g. a `<Show>`-wrapped form's submit handler is owned by that scope and disposed when the
   `<Show>` hides; the next access panics (`unreachable` in release builds). Create long-lived

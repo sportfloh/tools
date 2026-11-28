@@ -1,30 +1,25 @@
 [package]
 name = "tech-event-announce"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 
 [lib]
 name = "techeventannouncelib"
-crate-type = ["rlib"]
-
-[[bin]]
-name = "tech-event-announce"
-path = "src/main.rs"
 
 [dependencies]
-leptos = { version = "0.8.23", features = ["csr"] }
-wasm-bindgen = "0.2.130"
-js-sys = "0.3.107"
-wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3.107", features = [
+leptos = { workspace = true }
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+web-sys = { workspace = true, features = [
     "Window",
     "Navigator",
     "Clipboard",
     "Storage",
     "ShareData",
 ] }
-console_error_panic_hook = "0.1.7"
+wasm-bindgen-futures = { workspace = true }
+console_error_panic_hook = { workspace = true }
 unicode-segmentation = "1"
 
 [dev-dependencies]
-wasm-bindgen-test = "0.3"
+wasm-bindgen-test = { workspace = true }
