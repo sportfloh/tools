@@ -7,23 +7,23 @@
 #           chromedriver for `wasm-pack test --headless --chrome`
 #   async : sem + weave (no prebuilt binaries, ~10 min source build) — logged
 #           to $LOG_DIR/sem-weave.log; git diff/merge drivers are wired up when done
+#
+# A tool that fails to install is logged and skipped, so one network hiccup
+# does not leave the session without everything else.
 set -euo pipefail
 
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
 
 REPO="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
 TOOLS_BIN=/opt/claude-tools/bin   # prepended to PATH, shadows /opt/node22/bin/chromedriver
-# Same versions as the CI / deploy workflows (TRUNK_VERSION, WASM_PACK_VERSION there).
-TRUNK_VERSION=0.22.2
-WASM_PACK_VERSION=0.15.1
 LOG_DIR=/tmp/claude-session-start
 mkdir -p "$TOOLS_BIN" "$LOG_DIR"
 export PATH="$TOOLS_BIN:$HOME/.cargo/bin:$PATH"
 
 have() { command -v "$1" >/dev/null 2>&1; }
 log() { echo "session-start: $*" >&2; }
-# has_version <cmd> <version>: <cmd> is installed and `<cmd> --version` reports <version>.
-has_version() { have "$1" && "$1" --version 2>/dev/null | grep -qw "$2"; }
+# try <what> <cmd...>: run cmd; on failure log it and carry on.
+try() { local what="$1"; shift; "$@" || log "could not install $what; continuing without it"; }
 
 apt_install() {
     have apt-get || return 1
@@ -39,41 +39,39 @@ if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
     echo "export PATH=\"$TOOLS_BIN:\$HOME/.cargo/bin:\$PATH\"" >> "$CLAUDE_ENV_FILE"
 fi
 
-# --- Rust toolchain (channel + target come from rust-toolchain.toml) ----------
-(cd "$REPO" && rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install stable)
-(cd "$REPO" && rustup component add rustfmt clippy >/dev/null 2>&1 && rustup target add wasm32-unknown-unknown >/dev/null 2>&1)
+# --- Rust toolchain (channel, target and components come from rust-toolchain.toml;
+# rustup installs whatever is missing on first use inside the repo) -------------
+try "the Rust toolchain" sh -c 'cd "$1" && rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install' _ "$REPO"
 
 # --- cargo-binstall ------------------------------------------------------------
-if ! have cargo-binstall; then
+install_binstall() {
     curl -sSfL https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh \
         | bash >/dev/null 2>&1
-fi
+}
+have cargo-binstall || try cargo-binstall install_binstall
 
-# --- trunk (binstall's source fallback fails to compile lightningcss; use the release tarball)
-if ! has_version trunk "$TRUNK_VERSION"; then
-    curl -sSfL "https://github.com/trunk-rs/trunk/releases/download/v$TRUNK_VERSION/trunk-x86_64-unknown-linux-gnu.tar.gz" \
-        | tar -xz -C "$HOME/.cargo/bin" trunk
-fi
+# --- trunk + wasm-pack (pinned versions live in scripts/install-wasm-tools.sh,
+# shared with ci.yml and deploy.yml) --------------------------------------------
+try "trunk/wasm-pack" "$REPO/scripts/install-wasm-tools.sh" >/dev/null
 
-# --- wasm-pack, cargo-edit (cargo upgrade) -------------------------------------
-has_version wasm-pack "$WASM_PACK_VERSION" || cargo binstall -y --force --quiet "wasm-pack@$WASM_PACK_VERSION"
-have cargo-upgrade || cargo binstall -y --quiet cargo-edit
+# --- cargo-edit (cargo upgrade) ------------------------------------------------
+have cargo-upgrade || try cargo-edit cargo binstall -y --quiet cargo-edit
 
 # --- ast-grep (/usr/bin/sg on Debian/Ubuntu is shadow-utils, not ast-grep) -------
 if ! have ast-grep; then
-    npm install -g --silent @ast-grep/cli >/dev/null 2>&1 || cargo binstall -y --quiet ast-grep
+    npm install -g --silent @ast-grep/cli >/dev/null 2>&1 || try ast-grep cargo binstall -y --quiet ast-grep
 fi
 
 # --- fd (Debian packages it as `fdfind`) ---------------------------------------
 if ! have fd; then
     if ! have fdfind; then
-        apt_install fd-find || cargo binstall -y --quiet fd-find
+        apt_install fd-find || try fd cargo binstall -y --quiet fd-find
     fi
     have fdfind && ! have fd && ln -sf "$(command -v fdfind)" "$TOOLS_BIN/fd"
 fi
 
 # --- ripgrep -------------------------------------------------------------------
-have rg || apt_install ripgrep || cargo binstall -y --quiet ripgrep
+have rg || apt_install ripgrep || try ripgrep cargo binstall -y --quiet ripgrep
 
 # --- Chrome + chromedriver matching its major version ----------------------------
 # Playwright's Chromium is preinstalled; the chromedriver npm ships in /opt/node22/bin
@@ -84,8 +82,8 @@ if [ -z "$CHROME" ]; then
     log "no Playwright Chromium found; WASM tests may fail"
 else
     ln -sf "$CHROME" "$TOOLS_BIN/google-chrome"
-    CHROME_VER="$("$CHROME" --version | rg -o '[0-9]+(\.[0-9]+){3}')"
-    DRIVER_VER="$("$TOOLS_BIN/chromedriver" --version 2>/dev/null | rg -o '[0-9]+(\.[0-9]+){3}' || true)"
+    CHROME_VER="$("$CHROME" --version | grep -oE '[0-9]+(\.[0-9]+){3}' || true)"
+    DRIVER_VER="$("$TOOLS_BIN/chromedriver" --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+){3}' || true)"
     if [ "$CHROME_VER" != "$DRIVER_VER" ]; then
         tmp="$(mktemp -d)"
         if curl -sSfLo "$tmp/cd.zip" \

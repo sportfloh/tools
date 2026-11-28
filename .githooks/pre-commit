@@ -1,10 +1,12 @@
 #!/bin/sh
+# Same checks as the CI `lint` job. Formatting is checked, not applied: a
+# rewrite here would not be staged and the commit would go in unformatted.
 set -e
 
 echo "▶ rustfmt"
-cargo fmt
+cargo fmt --check || { echo "✗ run 'cargo fmt' and stage the changes"; exit 1; }
 
 echo "▶ clippy"
-cargo clippy --target wasm32-unknown-unknown -- -D warnings
+cargo clippy --target wasm32-unknown-unknown --all-targets -- -D warnings
 
 echo "✓ all checks passed"

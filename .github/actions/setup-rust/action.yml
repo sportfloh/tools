@@ -1,0 +1,37 @@
+name: Set up Rust
+description: >
+  Stable Rust with the wasm32 target, plus a Cargo registry/target cache.
+  Channel and target also come from rust-toolchain.toml.
+
+inputs:
+  cache-key:
+    description: >
+      Cache key prefix for this job (e.g. ci-lint, ci-test-trackit, deploy).
+      One key per job: jobs build different things, so a shared key made each
+      job restore another job's target/ and rebuild its own every time.
+    required: true
+  components:
+    description: Extra rustup components (comma-separated), e.g. rustfmt,clippy
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Install Rust (stable)
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: wasm32-unknown-unknown
+        components: ${{ inputs.components }}
+
+    - name: Cache Cargo registry + build
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          target/
+        key: ${{ runner.os }}-cargo-${{ inputs.cache-key }}-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-${{ inputs.cache-key }}-
+          ${{ runner.os }}-cargo-

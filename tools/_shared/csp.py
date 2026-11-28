@@ -43,33 +43,29 @@ def hash_source(body: str) -> str:
     return "'sha256-" + base64.b64encode(digest).decode("ascii") + "'"
 
 
+def _policy(specific: list[str]) -> str:
+    """Join page-specific directives with the ones every page gets."""
+    return "; ".join(
+        ["default-src 'self'", *specific, "object-src 'none'", "base-uri 'self'", "form-action 'self'"]
+    )
+
+
 def tool_policy(script_hashes: list[str]) -> str:
     # 'wasm-unsafe-eval' lets the page compile its .wasm; connect-src covers
     # fetching it and the service worker's fetches.
-    return "; ".join([
-        "default-src 'self'",
+    return _policy([
         "script-src 'self' " + " ".join(script_hashes) + " 'wasm-unsafe-eval'",
         "style-src 'self'",
         "img-src 'self'",
         "connect-src 'self'",
         "worker-src 'self'",
         "manifest-src 'self'",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
     ])
 
 
 def landing_policy(html: str) -> str:
     styles = [hash_source(b) for b in inline_bodies(html, "style")]
-    return "; ".join([
-        "default-src 'self'",
-        "style-src " + " ".join(styles),
-        "img-src 'self'",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-    ])
+    return _policy(["style-src " + " ".join(styles), "img-src 'self'"])
 
 
 def meta_tag(policy: str) -> str:
@@ -99,6 +95,9 @@ def secure_page(html: str) -> str:
 
 def main(argv: list[str]) -> int:
     if argv[1:2] == ["--landing"]:
+        if len(argv) != 3:
+            print("usage: csp.py --landing <path/to/index.html>", file=sys.stderr)
+            return 2
         with open(argv[2], encoding="utf-8") as f:
             print(meta_tag(landing_policy(f.read())))
         return 0
@@ -107,7 +106,11 @@ def main(argv: list[str]) -> int:
     if os.environ.get("TRUNK_PROFILE") != "release":
         print("csp.py: not a release build, no CSP added")
         return 0
-    path = os.path.join(os.environ["TRUNK_STAGING_DIR"], "index.html")
+    staging = os.environ.get("TRUNK_STAGING_DIR")
+    if not staging:
+        print("csp.py: TRUNK_STAGING_DIR is not set (run as a Trunk post_build hook)", file=sys.stderr)
+        return 2
+    path = os.path.join(staging, "index.html")
     with open(path, encoding="utf-8") as f:
         html = f.read()
     try:

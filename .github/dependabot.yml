@@ -2,8 +2,10 @@ version: 2
 updates:
   # Minor/patch bumps arrive as one weekly PR per ecosystem instead of one
   # PR per crate/action; major versions still get their own PR.
+  # The composite action in .github/actions/ pins actions too; without its
+  # directory Dependabot would stop bumping them there.
   - package-ecosystem: github-actions
-    directory: /
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: weekly
     groups:
