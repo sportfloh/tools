@@ -1,17 +1,17 @@
 //! The topic detail screen: event list, stats, export/import, manual add.
 
 use crate::app::{DetailEvents, PAGE_SIZE, ShowDetail, ShowEventDetail, TopicList};
-use crate::db::{EventRow, delete_event_idb, get_db, load_events_for_topic, save_topic_header};
+use crate::backup::export_topic;
+use crate::db::{self, get_db};
 use crate::logging::{record_event, undo_logged_event};
+use crate::model::{EventRow, event_row_counts};
 use crate::stats::StatsCard;
 use crate::time::{
-    event_row_counts, export_topic, format_timestamp, new_id, now_local_datetime_str,
-    time_boundaries,
+    format_timestamp, now_local_datetime_str, parse_local_datetime, time_boundaries,
 };
 use crate::toasts::Toasts;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use wasm_bindgen::JsValue;
 
 #[component]
 pub fn TopicDetail() -> impl IntoView {
@@ -70,7 +70,7 @@ pub fn TopicDetail() -> impl IntoView {
         page_end.set(PAGE_SIZE);
         loading.set(true);
         spawn_local(async move {
-            let loaded = load_events_for_topic(&db, &topic_id).await;
+            let loaded = db::load_events_for_topic(&db, &topic_id).await;
             let page = loaded[..PAGE_SIZE.min(loaded.len())].to_vec();
             all_evs.set(loaded);
             events.set(page);
@@ -101,18 +101,11 @@ pub fn TopicDetail() -> impl IntoView {
     };
 
     let add_manual_event = move |_: leptos::ev::MouseEvent| {
-        let d = js_sys::Date::new(&JsValue::from_str(&manual_dt.get()));
-        if !d.get_time().is_nan()
+        if let Some(d) = parse_local_datetime(&manual_dt.get())
             && let Some(db) = get_db()
             && let Some(sig) = current_header.get_untracked()
         {
-            let row = EventRow {
-                id: new_id(),
-                topic_id: detail_id.get_untracked(),
-                timestamp: d.to_iso_string().as_string().unwrap_or_default(),
-                timestamp_ms: d.get_time(),
-                ..Default::default()
-            };
+            let row = EventRow::at(detail_id.get_untracked(), &d);
             spawn_local(async move {
                 record_event(
                     &db,
@@ -226,11 +219,11 @@ pub fn TopicDetail() -> impl IntoView {
                                     if let Some(db) = get_db() {
                                         let eid_val2 = eid_val.clone();
                                         spawn_local(async move {
-                                            delete_event_idb(&db, &eid_val2).await;
+                                            db::delete_event(&db, &eid_val2).await;
                                             if let Some(sig) = current_header.get_untracked() {
                                                 let counts = all_evs.with_untracked(|v| event_row_counts(v, time_boundaries()));
                                                 sig.update(|h| h.set_counts(counts));
-                                                save_topic_header(&db, &sig.get_untracked()).await;
+                                                db::save_topic_header(&db, &sig.get_untracked()).await;
                                             }
                                         });
                                     }

@@ -1,96 +1,38 @@
-//! Importing events into topics and the import summary text.
+//! Importing events into topics (plain-text file or JSON backup) and the
+//! summary shown afterwards.
 
 use crate::app::{TopicList, new_topic_signal};
-use crate::db::{
-    EventRow, TopicHeader, add_events_bulk_idb, load_events_for_topic, save_topic_header,
-};
-use crate::time::{event_row_counts, merge_new_events, new_id, time_boundaries};
+use crate::backup::{BulkExport, merge_new_events};
+use crate::db;
+use crate::model::{Bounds, Counts, EventRow, TopicHeader, event_row_counts};
+use crate::text::count_noun;
+use crate::time::{new_id, time_boundaries};
+use crate::topics;
 use leptos::prelude::*;
 use rexie::Rexie;
 
+/// Snapshot of every header in the list.
+fn headers_of(topic_list: TopicList) -> Vec<TopicHeader> {
+    topic_list.with_untracked(|rows| rows.iter().map(|s| s.get_untracked()).collect())
+}
+
 /// Names of all topics except the one with id `except` (pass "" for none).
 pub(crate) fn other_topic_names(topic_list: TopicList, except: &str) -> Vec<String> {
-    topic_list.with_untracked(|rows| {
-        rows.iter()
-            .filter_map(|s| s.with_untracked(|h| (h.id != except).then(|| h.name.clone())))
-            .collect()
-    })
+    topics::other_names(&headers_of(topic_list), except)
 }
 
 /// Position for a newly created topic: after all existing ones.
 pub(crate) fn next_position(topic_list: TopicList) -> u32 {
-    topic_list.with_untracked(|rows| {
-        rows.iter()
-            .map(|s| s.with_untracked(|h| h.position))
-            .max()
-            .map_or(0, |max| max + 1)
-    })
+    topics::next_position(&headers_of(topic_list))
 }
 
-// ─── Import helper ────────────────────────────────────────────────────────────
+// ─── Import into one topic ────────────────────────────────────────────────────
 
 /// What importing one topic's events did.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct ImportOutcome {
     pub added: usize,
     pub duplicates: usize,
-}
-
-/// Merge `incoming` into the topic called `name`, creating the topic if it
-/// does not exist. Events already stored (same timestamp) are skipped; the
-/// new ones get fresh ids and are written in a single transaction, after
-/// which the topic's counts are recomputed. `None` if the write failed.
-pub(crate) async fn import_into_topic(
-    db: &Rexie,
-    topic_list: TopicList,
-    app_owner: StoredValue<Owner, LocalStorage>,
-    name: String,
-    incoming: Vec<EventRow>,
-) -> Option<ImportOutcome> {
-    let existing_sig = topic_list.with_untracked(|rows| {
-        rows.iter()
-            .find(|s| s.with_untracked(|h| h.name == name))
-            .copied()
-    });
-    let (topic_id, existing) = match existing_sig {
-        Some(sig) => {
-            let id = sig.with_untracked(|h| h.id.clone());
-            let events = load_events_for_topic(db, &id).await;
-            (id, events)
-        }
-        None => (new_id(), Vec::new()),
-    };
-
-    let (mut fresh, duplicates) = merge_new_events(&existing, incoming);
-    for row in &mut fresh {
-        row.id = new_id();
-        row.topic_id = topic_id.clone();
-    }
-    if !add_events_bulk_idb(db, &fresh).await {
-        return None;
-    }
-    let added = fresh.len();
-    let mut all = existing;
-    all.extend(fresh);
-    let counts = event_row_counts(&all, time_boundaries());
-
-    match existing_sig {
-        Some(sig) => {
-            sig.update(|h| h.set_counts(counts));
-            save_topic_header(db, &sig.get_untracked()).await;
-        }
-        None => {
-            let mut header = TopicHeader {
-                position: next_position(topic_list),
-                ..TopicHeader::new(topic_id, name)
-            };
-            header.set_counts(counts);
-            save_topic_header(db, &header).await;
-            let sig = app_owner.with_value(|o| new_topic_signal(o, header));
-            topic_list.update(|rows| rows.push(sig));
-        }
-    }
-    Some(ImportOutcome { added, duplicates })
 }
 
 impl std::ops::Add for ImportOutcome {
@@ -103,14 +45,107 @@ impl std::ops::Add for ImportOutcome {
     }
 }
 
-/// "1 event", "3 events".
-pub(crate) fn count_noun(n: usize, noun: &str) -> String {
-    if n == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{n} {noun}s")
+/// What an import into topic `topic_id` writes: the events not stored yet,
+/// re-keyed to the topic with fresh ids, and the topic's counts afterwards.
+#[derive(Debug, PartialEq)]
+pub(crate) struct ImportPlan {
+    pub rows: Vec<EventRow>,
+    pub duplicates: usize,
+    pub counts: Counts,
+}
+
+/// Plan merging `incoming` into a topic that already holds `existing`.
+/// Duplicates (same timestamp) are dropped; `fresh_id` names the new rows.
+pub(crate) fn plan_import(
+    topic_id: &str,
+    existing: Vec<EventRow>,
+    incoming: Vec<EventRow>,
+    b: Bounds,
+    mut fresh_id: impl FnMut() -> String,
+) -> ImportPlan {
+    let (mut rows, duplicates) = merge_new_events(&existing, incoming);
+    for row in &mut rows {
+        row.id = fresh_id();
+        row.topic_id = topic_id.to_string();
+    }
+    let mut all = existing;
+    all.extend(rows.iter().cloned());
+    ImportPlan {
+        counts: event_row_counts(&all, b),
+        rows,
+        duplicates,
     }
 }
+
+/// Merge `incoming` into the topic called `name`, creating the topic if it
+/// does not exist. Events already stored (same timestamp) are skipped; the
+/// new ones are written in a single transaction, after which the topic's
+/// counts are updated. `None` if the write failed.
+pub(crate) async fn import_into_topic(
+    db: &Rexie,
+    topic_list: TopicList,
+    app_owner: StoredValue<Owner, LocalStorage>,
+    name: String,
+    incoming: Vec<EventRow>,
+) -> Option<ImportOutcome> {
+    let existing_sig = topics::index_of_name(&headers_of(topic_list), &name)
+        .and_then(|i| topic_list.with_untracked(|rows| rows.get(i).copied()));
+    let (topic_id, existing) = match existing_sig {
+        Some(sig) => {
+            let id = sig.with_untracked(|h| h.id.clone());
+            let events = db::load_events_for_topic(db, &id).await;
+            (id, events)
+        }
+        None => (new_id(), Vec::new()),
+    };
+
+    let plan = plan_import(&topic_id, existing, incoming, time_boundaries(), new_id);
+    if !db::add_events_bulk(db, &plan.rows).await {
+        return None;
+    }
+
+    match existing_sig {
+        Some(sig) => {
+            sig.update(|h| h.set_counts(plan.counts));
+            db::save_topic_header(db, &sig.get_untracked()).await;
+        }
+        None => {
+            let mut header = TopicHeader {
+                position: next_position(topic_list),
+                ..TopicHeader::new(topic_id, name)
+            };
+            header.set_counts(plan.counts);
+            db::save_topic_header(db, &header).await;
+            let sig = app_owner.with_value(|o| new_topic_signal(o, header));
+            topic_list.update(|rows| rows.push(sig));
+        }
+    }
+    Some(ImportOutcome {
+        added: plan.rows.len(),
+        duplicates: plan.duplicates,
+    })
+}
+
+/// Import every topic of a JSON backup and return the toast text.
+pub(crate) async fn import_backup(
+    db: &Rexie,
+    topic_list: TopicList,
+    app_owner: StoredValue<Owner, LocalStorage>,
+    bulk: BulkExport,
+) -> String {
+    let topics = bulk.topics.len();
+    let mut total = ImportOutcome::default();
+    let mut failed = false;
+    for topic in bulk.topics {
+        match import_into_topic(db, topic_list, app_owner, topic.name, topic.events).await {
+            Some(outcome) => total = total + outcome,
+            None => failed = true,
+        }
+    }
+    backup_import_message(topics, total, failed)
+}
+
+// ─── Summary text ─────────────────────────────────────────────────────────────
 
 /// Toast text after an import, e.g.
 /// "Imported 120 events into Running (15 duplicates skipped)".
@@ -125,15 +160,82 @@ pub(crate) fn import_message(scope: &str, o: ImportOutcome) -> String {
     msg
 }
 
+/// Toast text after importing a backup of `topics` topics.
+fn backup_import_message(topics: usize, total: ImportOutcome, failed: bool) -> String {
+    let scope = format!("from {}", count_noun(topics, "topic"));
+    let mut msg = import_message(&scope, total);
+    if failed {
+        msg.push_str(" – some topics failed");
+    }
+    msg
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::DAY_MS;
+
+    const NOW: f64 = 1_700_046_000_000.0;
+
+    fn bounds() -> Bounds {
+        Bounds {
+            now: NOW,
+            today_start: NOW - DAY_MS / 2.0,
+            today_end: NOW + DAY_MS / 2.0,
+            month_start: NOW - 14.0 * DAY_MS,
+            week_start: NOW - 7.0 * DAY_MS,
+        }
+    }
+
+    fn ev(ts: &str, ms: f64) -> EventRow {
+        EventRow {
+            id: format!("old-{ts}"),
+            timestamp: ts.into(),
+            timestamp_ms: ms,
+            ..Default::default()
+        }
+    }
 
     #[test]
-    fn count_noun_singular_and_plural() {
-        assert_eq!(count_noun(0, "topic"), "0 topics");
-        assert_eq!(count_noun(1, "topic"), "1 topic");
-        assert_eq!(count_noun(3, "event"), "3 events");
+    fn plan_import_rekeys_new_rows_and_counts_all() {
+        let existing = vec![ev("a", NOW)];
+        let incoming = vec![ev("a", NOW), ev("b", NOW - 2.0 * DAY_MS)];
+        let mut n = 0;
+        let plan = plan_import("t1", existing, incoming, bounds(), || {
+            n += 1;
+            format!("new-{n}")
+        });
+        assert_eq!(plan.duplicates, 1);
+        assert_eq!(plan.rows.len(), 1);
+        assert_eq!(
+            (plan.rows[0].id.as_str(), plan.rows[0].topic_id.as_str()),
+            ("new-1", "t1")
+        );
+        assert_eq!(
+            plan.counts,
+            Counts {
+                today: 1,
+                week: 2,
+                month: 2,
+                total: 2
+            }
+        );
+    }
+
+    #[test]
+    fn backup_message_notes_failures() {
+        let o = ImportOutcome {
+            added: 3,
+            duplicates: 0,
+        };
+        assert_eq!(
+            backup_import_message(2, o, false),
+            "Imported 3 events from 2 topics"
+        );
+        assert_eq!(
+            backup_import_message(1, o, true),
+            "Imported 3 events from 1 topic – some topics failed"
+        );
     }
 
     #[test]

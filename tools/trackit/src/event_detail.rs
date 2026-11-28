@@ -1,8 +1,10 @@
 //! The event detail screen: time, note and location of one event.
 
 use crate::app::{DetailEvents, ShowEventDetail, TopicList};
-use crate::db::{EventRow, get_db, refresh_topic_counts_idb, update_event_idb};
-use crate::time::{local_datetime_str, map_url};
+use crate::db::{self, get_db};
+use crate::geo::map_url;
+use crate::model::EventRow;
+use crate::time::{iso_string, local_datetime_str, parse_local_datetime};
 use crate::toasts::Toasts;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -66,7 +68,7 @@ pub fn EventDetail() -> impl IntoView {
     let save_row = move |row: EventRow, done: &'static str, counts_changed: bool| {
         let Some(db) = get_db() else { return };
         spawn_local(async move {
-            if !update_event_idb(&db, &row).await {
+            if !db::update_event(&db, &row).await {
                 toasts.show("Not saved – the event no longer exists");
                 return;
             }
@@ -79,7 +81,7 @@ pub fn EventDetail() -> impl IntoView {
                         .copied()
                 });
                 if let Some(sig) = sig {
-                    let fresh = refresh_topic_counts_idb(&db, &sig.get_untracked()).await;
+                    let fresh = db::refresh_topic_counts(&db, &sig.get_untracked()).await;
                     sig.set(fresh);
                 }
             }
@@ -110,13 +112,12 @@ pub fn EventDetail() -> impl IntoView {
         let Some(current) = event_detail_ev.get_untracked() else {
             return;
         };
-        let d = js_sys::Date::new(&JsValue::from_str(&time_draft.get_untracked()));
-        if d.get_time().is_nan() {
+        let Some(d) = parse_local_datetime(&time_draft.get_untracked()) else {
             toasts.show("Invalid date");
             return;
-        }
+        };
         let row = EventRow {
-            timestamp: d.to_iso_string().as_string().unwrap_or_default(),
+            timestamp: iso_string(&d),
             timestamp_ms: d.get_time(),
             ..current
         };
