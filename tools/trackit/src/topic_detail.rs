@@ -9,7 +9,7 @@ use crate::logging::{record_event, show_logged_toast};
 use crate::model::{EventRow, TopicHeader, event_row_counts};
 use crate::stats::StatsCard;
 use crate::time::{
-    format_timestamp, now_local_datetime_str, parse_local_datetime, time_boundaries,
+    INVALID_DATE, format_timestamp, now_local_datetime_str, parse_local_datetime, time_boundaries,
 };
 use crate::toasts::Toasts;
 use leptos::prelude::*;
@@ -204,7 +204,7 @@ fn EventListItem(ev: EventRow, swiped: Armed, current_header: CurrentTopic) -> i
 fn manual_add_row(value: &str, topic_id: String) -> Result<EventRow, &'static str> {
     parse_local_datetime(value)
         .map(|d| EventRow::at(topic_id, &d))
-        .ok_or("")
+        .ok_or(INVALID_DATE)
 }
 
 /// Bottom sheet to log an event at a chosen time (defaults to now).
@@ -220,8 +220,15 @@ fn ManualAddSheet(
     let value = RwSignal::new(now_local_datetime_str());
 
     let add = move |_: leptos::ev::MouseEvent| {
-        if let Ok(row) = manual_add_row(&value.get(), nav.topic_id.get_untracked())
-            && let Some(db) = get_db()
+        let row = match manual_add_row(&value.get(), nav.topic_id.get_untracked()) {
+            Ok(row) => row,
+            Err(message) => {
+                // Keep the sheet open so the time can be corrected.
+                toasts.show(message);
+                return;
+            }
+        };
+        if let Some(db) = get_db()
             && let Some(sig) = current_header.get_untracked()
         {
             spawn_local(async move {

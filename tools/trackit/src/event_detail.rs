@@ -6,7 +6,7 @@ use crate::geo::map_url;
 use crate::gestures::swipe_back;
 use crate::header::NavHeader;
 use crate::model::EventRow;
-use crate::time::{iso_string, local_datetime_str, parse_local_datetime};
+use crate::time::{INVALID_DATE, iso_string, local_datetime_str, parse_local_datetime};
 use crate::toasts::Toasts;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -111,7 +111,7 @@ fn EventEditCard(open_id: Memo<Option<String>>) -> impl IntoView {
             return;
         };
         let Some(d) = parse_local_datetime(&time_draft.get_untracked()) else {
-            toasts.show("Invalid date");
+            toasts.show(INVALID_DATE);
             return;
         };
         let row = EventRow {

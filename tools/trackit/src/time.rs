@@ -88,6 +88,9 @@ pub(crate) fn local_datetime_str(ms: f64) -> String {
     local_parts(&js_sys::Date::new(&JsValue::from_f64(ms))).datetime_local()
 }
 
+/// Toast text when a `datetime-local` value does not parse.
+pub(crate) const INVALID_DATE: &str = "Invalid date";
+
 /// Parse a `datetime-local` input value (local time). `None` if it is not a date.
 pub(crate) fn parse_local_datetime(value: &str) -> Option<js_sys::Date> {
     let d = js_sys::Date::new(&JsValue::from_str(value));
