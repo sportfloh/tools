@@ -67,7 +67,9 @@ impl Toasts {
     /// Report a write the UI has already applied: show `message` unless
     /// `saved`. Optimistic changes are not rolled back.
     pub(crate) fn unless_saved(self, saved: bool, message: &str) {
-        let _ = (saved, message);
+        if !saved {
+            self.show(message);
+        }
     }
 
     fn dismiss(self) {

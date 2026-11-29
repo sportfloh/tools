@@ -80,7 +80,7 @@ pub(crate) fn plan_import(
 /// Merge `incoming` into the topic called `name`, creating the topic if it
 /// does not exist. Events already stored (same timestamp) are skipped; the
 /// new ones are written in a single transaction, after which the topic's
-/// counts are updated. `None` if the write failed.
+/// counts are updated. `None` if a write failed (events or header).
 pub(crate) async fn import_into_topic(
     db: &Rexie,
     topic_list: TopicList,
@@ -107,7 +107,9 @@ pub(crate) async fn import_into_topic(
     match existing_sig {
         Some(sig) => {
             sig.update(|h| h.set_counts(plan.counts));
-            db::save_topic_header(db, &sig.get_untracked()).await;
+            if !db::save_topic_header(db, &sig.get_untracked()).await {
+                return None;
+            }
         }
         None => {
             let mut header = TopicHeader {
@@ -115,7 +117,10 @@ pub(crate) async fn import_into_topic(
                 ..TopicHeader::new(topic_id, name)
             };
             header.set_counts(plan.counts);
-            db::save_topic_header(db, &header).await;
+            // Without its stored header the new topic would vanish on reload.
+            if !db::save_topic_header(db, &header).await {
+                return None;
+            }
             let sig = owner.topic_signal(header);
             topic_list.update(|rows| rows.push(sig));
         }
