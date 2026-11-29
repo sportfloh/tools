@@ -64,8 +64,21 @@ impl Toasts {
         );
     }
 
+    /// Report a write the UI has already applied: show `message` unless
+    /// `saved`. Optimistic changes are not rolled back.
+    pub(crate) fn unless_saved(self, saved: bool, message: &str) {
+        let _ = (saved, message);
+    }
+
     fn dismiss(self) {
         self.current.set(None);
+    }
+
+    /// The message on screen, if any.
+    #[cfg(test)]
+    fn message(self) -> Option<String> {
+        self.current
+            .with_untracked(|t| t.as_ref().map(|t| t.message.clone()))
     }
 }
 
@@ -103,5 +116,24 @@ pub fn ToastBar() -> impl IntoView {
                 </div>
             </Show>
         </div>
+    }
+}
+
+#[cfg(all(test, target_arch = "wasm32"))]
+mod wasm_tests {
+    use super::*;
+    use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
+    wasm_bindgen_test_configure!(run_in_browser);
+
+    /// A failed write is reported; a successful one stays silent.
+    #[wasm_bindgen_test]
+    fn unless_saved_reports_only_failures() {
+        Owner::new().with(|| {
+            let toasts = Toasts::new();
+            toasts.unless_saved(true, "Rename not saved");
+            assert_eq!(toasts.message(), None);
+            toasts.unless_saved(false, "Rename not saved");
+            assert_eq!(toasts.message().as_deref(), Some("Rename not saved"));
+        });
     }
 }

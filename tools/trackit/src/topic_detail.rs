@@ -125,6 +125,7 @@ pub fn TopicDetail() -> impl IntoView {
 fn EventListItem(ev: EventRow, swiped: Armed, current_header: CurrentTopic) -> impl IntoView {
     let nav = ctx::<Nav>();
     let detail = ctx::<DetailEvents>();
+    let toasts = ctx::<Toasts>();
     let eid = StoredValue::new(ev.id.clone());
     let swipe_start_x = StoredValue::new(0.0f64);
     let is_swiped = move || eid.with_value(|id| swiped.is(id));
@@ -153,7 +154,10 @@ fn EventListItem(ev: EventRow, swiped: Armed, current_header: CurrentTopic) -> i
         swiped.clear();
         if let Some(db) = get_db() {
             spawn_local(async move {
-                db::delete_event(&db, &id).await;
+                if !db::delete_event(&db, &id).await {
+                    toasts.unless_saved(false, "Event not deleted – reload to see it again");
+                    return;
+                }
                 if let Some(sig) = current_header.get_untracked() {
                     let counts = detail
                         .all
