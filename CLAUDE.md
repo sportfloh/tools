@@ -65,7 +65,8 @@ workspace) and a `test` job per tool (matrix: native tests via `cargo test --lib
 `wasm-pack test`). Branch protection needs the check names `lint`, `test (trackit)` and
 `test (tech-event-announce)`, so the matrix stays a literal list. `deploy.yml` runs
 `cargo test --lib` before building, so a PR merged before its CI finished still cannot deploy
-failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
+failing code; it builds, verifies and assembles every tool in its `TOOLS` list, then hands `dist/`
+to `actions/upload-pages-artifact` and `actions/deploy-pages`.
 
 ### Current coverage (89 native + 50 WASM + 12 Python tests)
 
@@ -248,7 +249,7 @@ Every new feature **must** follow the red → green → refactor cycle:
 | Logic touches… | Use |
 |---|---|
 | Pure Rust (no JS APIs, no `web-sys`) | `#[test]` in the module's `mod tests` (`model.rs`, `topics.rs`, …) — runs with `cargo test --lib` |
-| JS APIs / `web-sys` / IndexedDB | `#[wasm_bindgen_test]` in the module's `#[cfg(all(test, target_arch = "wasm32"))] mod wasm_tests` — runs with `wasm-pack test` |
+| JS APIs / `web-sys` / IndexedDB | `#[wasm_bindgen_test]` in the module's `#[cfg(all(test, target_arch = "wasm32"))] mod wasm_tests` — runs with `wasm-pack test`. IndexedDB tests open `db::test_db()` (`trackit-test-db`), never the app's `trackit-db` |
 | Build scripts (`tools/_shared/*.py`) | `unittest` in `tools/_shared/test_*.py` |
 
 Prefer native tests wherever possible; they are faster and need no browser.
@@ -344,6 +345,7 @@ To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 |-------|---------|------|
 | `leptos` | 0.8.23 (CSR) | Reactive UI framework (0.9 is still a release candidate — stay on 0.8) |
 | `rexie` | 0.6.2 | IndexedDB async wrapper |
+| `serde-wasm-bindgen` | 0.6 | `EventRow` / `TopicHeader` ↔ `JsValue` for IndexedDB records (trackit) |
 | `serde` / `serde_json` | 1.0.229 / 1.0.154 | Serialisation |
 | `wasm-bindgen` / `js-sys` / `web-sys` | 0.2.130 / 0.3.107 / 0.3.107 | WASM ↔ JS bridge |
 | `wasm-bindgen-futures` | 0.4 | Await JS Promises from async Rust (used for Geolocation) |

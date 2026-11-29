@@ -4,6 +4,8 @@
 :root {
   --color-danger:       #e25454;
   --color-danger-dark:  #bf2e2e;
+  /* Text on primary / danger fills */
+  --color-on-accent:    white;
   --radius-sm:          8px;
   --app-max-width:      600px;
   /* Shadow cast by a pushed screen onto the one it slides over */
@@ -113,7 +115,6 @@
   align-items: center;
   white-space: nowrap;
   transition: opacity .15s;
-  -webkit-tap-highlight-color: transparent;
 }
 
 .header-btn:active { opacity: .6; }
@@ -184,7 +185,6 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  -webkit-tap-highlight-color: transparent;
 }
 .btn:active { opacity: .75; }
 .btn-add {
@@ -194,6 +194,20 @@
   border: 1.5px solid rgba(255,255,255,.45);
 }
 .btn-add:hover { background: rgba(255,255,255,.35); }
+
+/* No grey flash when tapping anything tappable (iOS / Android) */
+.header-btn,
+.btn,
+.topic-row-main,
+.btn-reorder,
+.btn-detail,
+.btn-delete-topic,
+.btn-confirm-delete,
+.event-item-content,
+.btn-delete-swipe,
+.modal-btn {
+  -webkit-tap-highlight-color: transparent;
+}
 
 /* ── Main content area ────────────────────────────────────────────────────── */
 .app-main {
@@ -249,7 +263,6 @@
   text-align: left;
   cursor: pointer;
   user-select: none;
-  -webkit-tap-highlight-color: transparent;
 }
 .topic-row-main:active { opacity: .55; }
 
@@ -289,7 +302,6 @@
   color: var(--color-primary);
   font-size: .8rem;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 .btn-reorder:disabled {
   color: var(--color-border);
@@ -314,7 +326,6 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  -webkit-tap-highlight-color: transparent;
   transition: color .15s;
 }
 .btn-detail:active { opacity: .6; }
@@ -325,7 +336,7 @@
   height: 28px;
   border-radius: 50%;
   background: var(--color-danger);
-  color: white;
+  color: var(--color-on-accent);
   border: none;
   font-size: 1.25rem;
   font-weight: 300;
@@ -337,7 +348,6 @@
   flex-shrink: 0;
   transition: transform .1s;
   animation: pop-in .18s ease;
-  -webkit-tap-highlight-color: transparent;
 }
 .btn-delete-topic:active { transform: scale(.88); }
 
@@ -349,19 +359,45 @@
   border: none;
   border-radius: var(--radius-sm);
   background: var(--color-danger);
-  color: white;
+  color: var(--color-on-accent);
   font-size: .875rem;
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
   animation: pop-in .15s ease;
-  -webkit-tap-highlight-color: transparent;
 }
 .btn-confirm-delete:active { background: var(--color-danger-dark); }
 
 @keyframes pop-in {
   from { transform: scale(0); }
   to   { transform: scale(1); }
+}
+
+/* ── Empty state ──────────────────────────────────────────────────────────── */
+.empty-state {
+  text-align: center;
+  padding: 64px 16px;
+  color: var(--color-muted);
+}
+.empty-state p:first-child {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--color-text);
+  margin-bottom: 6px;
+}
+.db-error-detail {
+  margin-top: 12px;
+  font-size: .75rem;
+  font-family: ui-monospace, monospace;
+  word-break: break-word;
+}
+
+/* ── Loading indicator ──────────────────────────────────────────────────────── */
+.loading-indicator {
+  padding: 24px;
+  text-align: center;
+  color: var(--color-muted);
+  font-size: 0.95rem;
 }
 
 /* ── Detail: statistics card ─────────────────────────────────────────────── */
@@ -489,7 +525,6 @@
   font-variant-numeric: tabular-nums;
   background: var(--color-surface);
   transition: transform .25s ease;
-  -webkit-tap-highlight-color: transparent;
 }
 .event-item-content:active { opacity: .6; }
 .event-item.swiped .event-item-content {
@@ -507,7 +542,7 @@
   bottom: 0;
   width: 80px;
   background: var(--color-danger);
-  color: white;
+  color: var(--color-on-accent);
   border: none;
   font-size: .875rem;
   font-weight: 600;
@@ -517,7 +552,6 @@
   justify-content: center;
   transform: translateX(100%);
   transition: transform .25s ease;
-  -webkit-tap-highlight-color: transparent;
 }
 .event-item.swiped .btn-delete-swipe {
   transform: translateX(0);
@@ -536,24 +570,21 @@
   font-style: italic;
 }
 
-/* ── Empty state ──────────────────────────────────────────────────────────── */
-.empty-state {
-  text-align: center;
-  padding: 64px 16px;
-  color: var(--color-muted);
-}
-.empty-state p:first-child {
-  font-size: 1.05rem;
+/* ── Load-more button ───────────────────────────────────────────────────────── */
+.btn-load-more {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 12px 16px;
+  padding: 10px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-primary);
+  font-size: 0.95rem;
   font-weight: 600;
-  color: var(--color-text);
-  margin-bottom: 6px;
+  cursor: pointer;
 }
-.db-error-detail {
-  margin-top: 12px;
-  font-size: .75rem;
-  font-family: ui-monospace, monospace;
-  word-break: break-word;
-}
+.btn-load-more:active { opacity: 0.7; }
 
 /* ── Manual-event modal (bottom sheet) ───────────────────────────────────── */
 /*
@@ -630,7 +661,6 @@
   font-weight: 600;
   cursor: pointer;
   transition: opacity .15s;
-  -webkit-tap-highlight-color: transparent;
 }
 .modal-btn:active { opacity: .7; }
 
@@ -641,48 +671,7 @@
 
 .modal-btn-add {
   background: var(--color-primary);
-  color: white;
-}
-
-/* ── Mobile tweaks ────────────────────────────────────────────────────────── */
-@media (max-width: 480px) {
-  .topic-list  { border-radius: 0; box-shadow: none; }
-  .app-main    { padding-left: 0; padding-right: 0; }
-}
-
-/* ── Load-more button ───────────────────────────────────────────────────────── */
-.btn-load-more {
-  display: block;
-  width: calc(100% - 32px);
-  margin: 12px 16px;
-  padding: 10px;
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  color: var(--color-primary);
-  font-size: 0.95rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.btn-load-more:active { opacity: 0.7; }
-
-/* ── Loading indicator ──────────────────────────────────────────────────────── */
-.loading-indicator {
-  padding: 24px;
-  text-align: center;
-  color: var(--color-muted);
-  font-size: 0.95rem;
-}
-
-/* ── Smart Invert (the header itself is handled in base.css) ─────────────── */
-/* light CSS + OS inversion → perceived dark; native UI should follow */
-@media (prefers-color-scheme: light) and (inverted-colors: inverted) {
-  :root { color-scheme: dark; }
-}
-
-/* dark CSS + OS inversion → perceived light; native UI should follow */
-@media (prefers-color-scheme: dark) and (inverted-colors: inverted) {
-  :root { color-scheme: light; }
+  color: var(--color-on-accent);
 }
 
 /* ── Event detail view ──────────────────────────────────────────────────────── */
@@ -753,7 +742,7 @@
   border: none;
   border-radius: var(--radius-sm);
   background: var(--color-primary);
-  color: white;
+  color: var(--color-on-accent);
   font: inherit;
   font-size: .875rem;
   font-weight: 600;
@@ -798,7 +787,6 @@
   text-overflow: ellipsis;
 }
 
-
 /* ── Toast ───────────────────────────────────────────────────────────────── */
 .toast-region {
   position: absolute;
@@ -819,7 +807,7 @@
   max-width: 100%;
   padding: 10px 10px 10px 16px;
   border-radius: 22px;
-  background: #1c1c1e;
+  background: var(--color-chrome);
   color: #fff;
   font-size: .9rem;
   box-shadow: var(--shadow-hover);
@@ -842,4 +830,21 @@
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: none; }
+}
+
+/* ── Mobile tweaks ────────────────────────────────────────────────────────── */
+@media (max-width: 480px) {
+  .topic-list  { border-radius: 0; box-shadow: none; }
+  .app-main    { padding-left: 0; padding-right: 0; }
+}
+
+/* ── Smart Invert (the header itself is handled in base.css) ─────────────── */
+/* light CSS + OS inversion → perceived dark; native UI should follow */
+@media (prefers-color-scheme: light) and (inverted-colors: inverted) {
+  :root { color-scheme: dark; }
+}
+
+/* dark CSS + OS inversion → perceived light; native UI should follow */
+@media (prefers-color-scheme: dark) and (inverted-colors: inverted) {
+  :root { color-scheme: light; }
 }

@@ -283,7 +283,7 @@ mod tests {
 #[cfg(all(test, target_arch = "wasm32"))]
 mod wasm_tests {
     use super::*;
-    use crate::db::open_db;
+    use crate::db::test_db;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -291,7 +291,7 @@ mod wasm_tests {
     /// of creating a second topic that differs only in case.
     #[wasm_bindgen_test]
     async fn import_matches_topic_name_ignoring_case() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let app = Owner::new();
         let (topic_list, running, app_owner) = app.with(|| {
             let header = TopicHeader::new(new_id(), "Running".into());

@@ -21,6 +21,8 @@
   --radius:             12px;
   /* Height of the header bar (without the safe-area inset above it) */
   --header-height:      44px;
+  /* Header bar and other dark chrome, the same in both schemes */
+  --color-chrome:       #1c1c1e;
   --shadow:             0 2px 8px rgba(0,0,0,.08), 0 0 1px rgba(0,0,0,.06);
   --shadow-hover:       0 4px 16px rgba(0,0,0,.12), 0 0 1px rgba(0,0,0,.08);
 }
@@ -50,7 +52,7 @@ html, body {
 
 /* ── Header (dark in both themes) ─────────────────────────────────────────── */
 .app-header {
-  background: #1c1c1e;
+  background: var(--color-chrome);
   color: white;
   flex-shrink: 0;
   z-index: 10;

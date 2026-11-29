@@ -111,6 +111,54 @@
   line-height: 1.5;
 }
 
+/* Validation hint under a field (e.g. date is not a Saturday) */
+.form-hint {
+  margin-top: 4px;
+  font-size: .8125rem;
+  color: var(--color-warning);
+}
+.form-hint:empty { display: none; }
+
+/* Collapsible settings (start time, signature) */
+.settings {
+  border-top: 1px solid var(--color-border);
+  padding-top: 10px;
+}
+.settings summary {
+  cursor: pointer;
+  font-size: .8125rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  user-select: none;
+}
+.settings[open] summary { margin-bottom: 10px; }
+.settings .form-field + .form-field { margin-top: 10px; }
+
+/* ── Pill buttons (Leeren, Kopieren, Teilen, E-Mail öffnen) ────────────────── */
+.btn-copy,
+.btn-clear {
+  padding: 5px 14px;
+  border: 1.5px solid;
+  border-radius: 20px;
+  background: transparent;
+  font-size: .8125rem;
+  cursor: pointer;
+}
+
+/* Clear-draft button under the form */
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.btn-clear {
+  border-color: var(--color-border);
+  color: var(--color-muted);
+}
+.btn-clear:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+
 /* ── Right column: output cards ────────────────────────────────────────────── */
 .outputs-col {
   display: flex;
@@ -131,6 +179,13 @@
   justify-content: space-between;
   padding: 10px 14px;
   border-bottom: 1px solid var(--color-border);
+}
+
+.output-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .output-title-group {
@@ -156,14 +211,9 @@
 }
 
 .btn-copy {
-  padding: 5px 14px;
-  border: 1.5px solid var(--color-primary);
-  border-radius: 20px;
-  background: transparent;
+  border-color: var(--color-primary);
   color: var(--color-primary);
-  font-size: .8125rem;
   font-weight: 600;
-  cursor: pointer;
   white-space: nowrap;
   transition: background .15s, color .15s;
   -webkit-tap-highlight-color: transparent;
@@ -178,66 +228,6 @@
   background: var(--color-danger);
   color: white;
 }
-
-.output-text {
-  display: block;
-  width: 100%;
-  padding: 12px 14px;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-family: inherit;
-  font-size: .875rem;
-  color: var(--color-text);
-  line-height: 1.6;
-  resize: none;
-  field-sizing: content;
-  cursor: default;
-  -webkit-user-select: text;
-  user-select: text;
-}
-
-/* Validation hint under a field (e.g. date is not a Saturday) */
-.form-hint {
-  margin-top: 4px;
-  font-size: .8125rem;
-  color: var(--color-warning);
-}
-.form-hint:empty { display: none; }
-
-/* Clear-draft button under the form */
-.form-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-.btn-clear {
-  padding: 5px 14px;
-  border: 1.5px solid var(--color-border);
-  border-radius: 20px;
-  background: transparent;
-  color: var(--color-muted);
-  font-size: .8125rem;
-  cursor: pointer;
-}
-.btn-clear:disabled {
-  opacity: var(--disabled-opacity);
-  cursor: not-allowed;
-}
-
-/* Collapsible settings (start time, signature) */
-.settings {
-  border-top: 1px solid var(--color-border);
-  padding-top: 10px;
-}
-.settings summary {
-  cursor: pointer;
-  font-size: .8125rem;
-  font-weight: 600;
-  color: var(--color-muted);
-  user-select: none;
-}
-.settings[open] summary { margin-bottom: 10px; }
-.settings .form-field + .form-field { margin-top: 10px; }
 
 /* Link styled as a pill button (mailto) */
 .btn-link {
@@ -256,9 +246,20 @@
 .btn-copy:disabled { cursor: not-allowed; }
 .btn-link.disabled { pointer-events: none; }
 
-.output-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
+.output-text {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: .875rem;
+  color: var(--color-text);
+  line-height: 1.6;
+  resize: none;
+  field-sizing: content;
+  cursor: default;
+  -webkit-user-select: text;
+  user-select: text;
 }
