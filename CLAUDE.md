@@ -67,7 +67,7 @@ workspace) and a `test` job per tool (matrix: native tests via `cargo test --lib
 `cargo test --lib` before building, so a PR merged before its CI finished still cannot deploy
 failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 
-### Current coverage (87 native + 49 WASM + 12 Python tests)
+### Current coverage (89 native + 49 WASM + 12 Python tests)
 
 | Test | Kind | Where | What it checks |
 |------|------|-------|----------------|
@@ -135,29 +135,31 @@ failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 | `email_subject_empty_inputs` | native | `templates.rs` (TEA) | empty inputs produce correct empty-slot subject |
 | `email_body_renders_full_template` | native | `templates.rs` (TEA) | greeting, placeholders, sign-off all present |
 | `mastodon_renders_correctly` | native | `templates.rs` (TEA) | date+time inline, topic and description present |
-| `grapheme_count_treats_combining_diacritic_as_one` | native | `templates.rs` (TEA) | decomposed base+combining-mark counts as 1 grapheme, not 2 |
-| `mastodon_char_count_plain_text_matches_naive_count` | native | `templates.rs` (TEA) | plain text with no URL matches expected grapheme count |
-| `mastodon_char_count_single_url_counts_as_23` | native | `templates.rs` (TEA) | a single `https://` URL counts as a flat 23 chars |
-| `mastodon_char_count_multiple_urls_each_counts_as_23` | native | `templates.rs` (TEA) | each URL in a multi-URL string counts as 23 independently |
-| `mastodon_char_count_url_at_start_of_text` | native | `templates.rs` (TEA) | URL detection works when the URL opens the string |
-| `mastodon_char_count_url_at_end_of_text_no_trailing_space` | native | `templates.rs` (TEA) | URL detection works with no trailing whitespace (end-of-string) |
-| `mastodon_char_count_url_glued_to_trailing_punctuation_included_in_span` | native | `templates.rs` (TEA) | punctuation glued to a URL is swallowed into its span (documented simplification) |
-| `mastodon_char_count_long_url_still_counts_as_23` | native | `templates.rs` (TEA) | a 58-char URL still counts as 23, decreasing the total |
-| `mastodon_char_count_no_url_returns_plain_chars_count` | native | `templates.rs` (TEA) | non-ASCII text with no URL matches `grapheme_count` exactly |
-| `mastodon_char_count_combining_diacritic_counts_as_one_grapheme` | native | `templates.rs` (TEA) | decomposed diacritic in surrounding text counts as 1 grapheme |
-| `mastodon_char_count_emoji_with_modifier_counts_as_one_grapheme` | native | `templates.rs` (TEA) | emoji + skin-tone modifier (2 codepoints) counts as 1 grapheme |
-| `parse_de_date_valid` | native | `templates.rs` (TEA) | `DD.MM.YYYY` and `D.MM.YYYY` (trimmed) parse |
-| `parse_de_date_rejects_impossible_dates` | native | `templates.rs` (TEA) | 31.04., day 0, month 13, ISO format, 2-digit year, empty |
-| `parse_de_date_handles_leap_years` | native | `templates.rs` (TEA) | 29.02. in 2024/2000 valid, in 2025/1900 not |
-| `weekday_known_dates` | native | `templates.rs` (TEA) | Sakamoto weekday for known Saturdays / Tuesday / Thursday |
-| `date_warning_messages` | native | `templates.rs` (TEA) | no hint for empty / Saturday; "kein Samstag (Dienstag)"; "Ungültiges Datum" |
+| `grapheme_count_treats_combining_diacritic_as_one` | native | `mastodon.rs` (TEA) | decomposed base+combining-mark counts as 1 grapheme, not 2 |
+| `mastodon_char_count_plain_text_matches_naive_count` | native | `mastodon.rs` (TEA) | plain text with no URL matches expected grapheme count |
+| `mastodon_char_count_single_url_counts_as_23` | native | `mastodon.rs` (TEA) | a single `https://` URL counts as a flat 23 chars |
+| `mastodon_char_count_multiple_urls_each_counts_as_23` | native | `mastodon.rs` (TEA) | each URL in a multi-URL string counts as 23 independently |
+| `mastodon_char_count_url_at_start_of_text` | native | `mastodon.rs` (TEA) | URL detection works when the URL opens the string |
+| `mastodon_char_count_url_at_end_of_text_no_trailing_space` | native | `mastodon.rs` (TEA) | URL detection works with no trailing whitespace (end-of-string) |
+| `mastodon_char_count_url_glued_to_trailing_punctuation_included_in_span` | native | `mastodon.rs` (TEA) | punctuation glued to a URL is swallowed into its span (documented simplification) |
+| `mastodon_char_count_long_url_still_counts_as_23` | native | `mastodon.rs` (TEA) | a 58-char URL still counts as 23, decreasing the total |
+| `mastodon_char_count_no_url_returns_plain_chars_count` | native | `mastodon.rs` (TEA) | non-ASCII text with no URL matches `grapheme_count` exactly |
+| `mastodon_char_count_combining_diacritic_counts_as_one_grapheme` | native | `mastodon.rs` (TEA) | decomposed diacritic in surrounding text counts as 1 grapheme |
+| `mastodon_char_count_emoji_with_modifier_counts_as_one_grapheme` | native | `mastodon.rs` (TEA) | emoji + skin-tone modifier (2 codepoints) counts as 1 grapheme |
+| `parse_de_date_valid` | native | `date.rs` (TEA) | `DD.MM.YYYY` and `D.MM.YYYY` (trimmed) parse |
+| `parse_de_date_rejects_impossible_dates` | native | `date.rs` (TEA) | 31.04., day 0, month 13, ISO format, 2-digit year, empty |
+| `parse_de_date_handles_leap_years` | native | `date.rs` (TEA) | 29.02. in 2024/2000 valid, in 2025/1900 not |
+| `weekday_known_dates` | native | `date.rs` (TEA) | Sakamoto weekday for known Saturdays / Tuesday / Thursday |
+| `date_warning_messages` | native | `date.rs` (TEA) | no hint for empty / Saturday; "kein Samstag (Dienstag)"; "Ungültiges Datum" |
 | `subject_uses_custom_time` | native | `templates.rs` (TEA) | `Settings.time` replaces "14 Uhr" in the subject |
 | `email_body_uses_custom_signature_and_time` | native | `templates.rs` (TEA) | custom signature and time; no default left over |
 | `chat_and_mastodon_use_custom_time` | native | `templates.rs` (TEA) | custom time in chat and Mastodon texts |
-| `mailto_url_encodes_reserved_chars_and_spaces` | native | `templates.rs` (TEA) | `&`, `?`, spaces → `%26`, `%3F`, `%20` |
-| `mailto_url_encodes_umlauts_and_newlines` | native | `templates.rs` (TEA) | UTF-8 percent-encoding, `\n` → `%0D%0A` |
-| `mailto_url_round_trips_full_email` | native | `templates.rs` (TEA) | a real subject/body yields a URL without raw spaces/newlines |
-| `days_until_next_saturday_every_weekday` | native | `templates.rs` (TEA) | 1–7 days ahead for every weekday; Saturday → next week |
+| `mailto_url_encodes_reserved_chars_and_spaces` | native | `mailto.rs` (TEA) | `&`, `?`, spaces → `%26`, `%3F`, `%20` |
+| `mailto_url_encodes_umlauts_and_newlines` | native | `mailto.rs` (TEA) | UTF-8 percent-encoding, `\n` → `%0D%0A` |
+| `mailto_url_round_trips_full_email` | native | `mailto.rs` (TEA) | a real subject/body yields a URL without raw spaces/newlines |
+| `days_until_next_saturday_every_weekday` | native | `date.rs` (TEA) | 1–7 days ahead for every weekday; Saturday → next week |
+| `format_de_date_pads_day_and_month` | native | `date.rs` (TEA) | `DD.MM.YYYY` with zero-padded day and month |
+| `settings_from_inputs_trims_and_falls_back_to_defaults` | native | `templates.rs` (TEA) | `Settings::from_inputs`: blank fields → defaults, others trimmed |
 | `parse_valid_import_line` | WASM | `backup.rs` | valid timestamp line parses to an `EventRow` |
 | `parse_empty_import_line_returns_none` | WASM | `backup.rs` | empty / blank lines return `None` |
 | `parse_malformed_import_line_returns_none` | WASM | `backup.rs` | bad input returns `None` |
@@ -203,7 +205,7 @@ failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 | `idb_delete_topic_with_many_events` | WASM | `db.rs` | deleting a topic with 2 000 events removes them all, other topics untouched |
 | `idb_load_all_topics_with_events_groups_by_topic` | WASM | `db.rs` | one read: topics in display order, each with its events newest first |
 | `import_matches_topic_name_ignoring_case` | WASM | `import.rs` | importing "running" adds to "Running" instead of creating a second topic |
-| `next_saturday_is_a_saturday_in_the_future` | WASM | `app.rs` (TEA) | the default date parses, is a Saturday and lies in the future |
+| `next_saturday_is_a_saturday_in_the_future` | WASM | `date.rs` (TEA) | the default date parses, is a Saturday and lies in the future |
 | `storage_round_trip` | WASM | `storage.rs` (TEA) | `localStorage` save + load, incl. newlines |
 | `storage_missing_key_is_none` | WASM | `storage.rs` (TEA) | unknown key → `None` |
 | `refresh_all_counts_corrects_stale_signal` | WASM | `startup.rs` | `refresh_all_topic_counts` updates stale Leptos signals to match recomputed IDB counts |
@@ -322,9 +324,13 @@ To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 | `tools/trackit/src/files.rs` | `picked_file` + `read_text` (`Blob::text`) for file inputs, `download_text` (Blob + temporary `<a download>`) |
 | `tools/trackit/src/text.rs` | `count_noun` |
 | `tools/trackit/src/lib.rs` | Re-exports for the `trackitlib` rlib crate |
-| `tools/tech-event-announce/src/app.rs` | Form + output cards (copy to clipboard, Mastodon char counter) |
-| `tools/tech-event-announce/src/templates.rs` | Pure text templates (chat, e-mail, Mastodon) taking `&Settings`; grapheme / Mastodon counting; German date parsing + weekday hint; `mailto_url` |
-| `tools/tech-event-announce/src/storage.rs` | Fail-soft `localStorage` wrapper (`load` / `save`) |
+| `tools/tech-event-announce/src/app.rs` | `App` (form, one trimmed `Draft` memo), `TextField`, `OutputCard` (copy, share, mailto link, optional `(limit, count fn)` counter) |
+| `tools/tech-event-announce/src/templates.rs` | *Pure.* The four texts (chat, e-mail subject / body, Mastodon) and `Settings` (`from_inputs`, `DEFAULT_TIME`, `DEFAULT_SIGNATURE`); the e-mail body wraps the chat text |
+| `tools/tech-event-announce/src/date.rs` | German dates: `parse_de_date`, `format_de_date`, `weekday`, `date_warning`, `days_until_next_saturday`, `next_saturday_str` |
+| `tools/tech-event-announce/src/mastodon.rs` | *Pure.* `grapheme_count`, `mastodon_char_count` (URLs count as `URL_WEIGHT` = 23), `MASTODON_LIMIT` |
+| `tools/tech-event-announce/src/mailto.rs` | *Pure.* `mailto_url` (RFC 6068 percent-encoding) |
+| `tools/tech-event-announce/src/browser.rs` | Clipboard (`write_clipboard`) and Web Share (`share_supported`, `share_text`) |
+| `tools/tech-event-announce/src/storage.rs` | Fail-soft `localStorage` wrapper (`load` / `save`) and `persisted(key)`: a signal saved on every change |
 | `tools/index.html` | Static landing page at `/tools/` linking both tools (no build step; copied into the Pages artifact by `deploy.yml`) |
 | `tools/_shared/service-worker.js` | The one service worker, copied into each tool's dist; cache prefix derived from its scope |
 | `tools/_shared/base.css` | Shared reset, colour tokens (light/dark), header bar, scrollbar; loaded before each tool's `style/main.css` |
@@ -459,7 +465,7 @@ The parsing helper `parse_add_param_raw` is pure Rust (no WASM APIs) and is cove
 
 Single form (date, topic, description) → four output cards (Chat, E-Mail-Betreff, E-Mail-Text, Mastodon), each with "Kopieren"; E-Mail-Text adds a `mailto:` link, Chat/Mastodon add "Teilen" when `navigator.share` exists. The date shows a hint when it is invalid or not a Saturday (it is never blocked).
 
-`localStorage` keys (via `storage.rs`): `tea.topic`, `tea.descr` (draft, cleared by "Leeren"), `tea.time`, `tea.signature` (the "Einstellungen" section; an empty field falls back to `Settings::default()` = "14 Uhr" / "sportfloh"). The date is not stored; it defaults to the next Saturday.
+`localStorage` keys (each a `storage::persisted` signal): `tea.topic`, `tea.descr` (draft, cleared by "Leeren"), `tea.time`, `tea.signature` (the "Einstellungen" section; `Settings::from_inputs` falls back to "14 Uhr" / "sportfloh" for an empty field). The date is not stored; it defaults to the next Saturday.
 
 ### PWA
 

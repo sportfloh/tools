@@ -19,6 +19,8 @@
   --color-text:         #1a2332;
   --color-muted:        #6b7a8d;
   --radius:             12px;
+  /* Height of the header bar (without the safe-area inset above it) */
+  --header-height:      44px;
   --shadow:             0 2px 8px rgba(0,0,0,.08), 0 0 1px rgba(0,0,0,.06);
   --shadow-hover:       0 4px 16px rgba(0,0,0,.12), 0 0 1px rgba(0,0,0,.08);
 }
@@ -61,7 +63,7 @@ html, body {
 .header-bar {
   display: flex;
   align-items: center;
-  height: 44px;
+  height: var(--header-height);
 }
 
 .header-bar h1 {
