@@ -67,7 +67,7 @@ workspace) and a `test` job per tool (matrix: native tests via `cargo test --lib
 `cargo test --lib` before building, so a PR merged before its CI finished still cannot deploy
 failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 
-### Current coverage (82 native + 47 WASM + 12 Python tests)
+### Current coverage (87 native + 49 WASM + 12 Python tests)
 
 | Test | Kind | Where | What it checks |
 |------|------|-------|----------------|
@@ -122,8 +122,13 @@ failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 | `import_message_with_duplicates` | native | `import.rs` | toast text incl. "(15 duplicates skipped)" |
 | `import_message_singular` | native | `import.rs` | singular nouns in the toast text |
 | `import_message_without_duplicates` | native | `import.rs` | no parenthetical when nothing was skipped |
-| `parse_add_param_raw_present` | native | `app.rs` | `?add=` param is extracted correctly, including encoded values |
-| `parse_add_param_raw_absent` | native | `app.rs` | missing / non-matching params return `None` |
+| `parse_add_param_raw_present` | native | `deep_link.rs` | `?add=` param is extracted correctly, including encoded values |
+| `parse_add_param_raw_absent` | native | `deep_link.rs` | missing / non-matching params return `None` |
+| `back_swipe_needs_edge_start_and_mostly_horizontal_move` | native | `gestures.rs` | swipe-back: starts < 40 px from the edge, > 50 px right, more horizontal than vertical |
+| `row_swipe_thresholds` | native | `gestures.rs` | row swipe: < −50 px reveals Delete, > 20 px hides it |
+| `counts_summary_lists_every_period` | native | `topic_card.rs` | "1 today · 2 wk · 3 mo · 40 total" |
+| `location_values_format_units_and_missing_fields` | native | `event_detail.rs` | coordinates to 6 places with °, units after a space, "—" when missing |
+| `column_path_rounds_the_top_only` | native | `stats.rs` | SVG column path; corner radius capped by a short column |
 | `chat_renders_full_template` | native | `templates.rs` (TEA) | all placeholders appear in the Chat output |
 | `chat_with_empty_inputs_preserves_structure` | native | `templates.rs` (TEA) | empty inputs keep template frame intact |
 | `email_subject_renders_correctly` | native | `templates.rs` (TEA) | subject line matches expected format |
@@ -186,7 +191,9 @@ failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 | `idb_enrich_gps_keeps_note` | WASM | `db.rs` | a note written while the GPS fix was pending survives `enrich_gps` |
 | `idb_enrich_gps_skips_deleted_event` | WASM | `db.rs` | a GPS fix for a deleted event writes nothing, returns `None` |
 | `idb_open_failure_returns_err` | WASM | `db.rs` | a rejected IDB open (version downgrade) returns `Err` instead of panicking |
-| `topic_signal_outlives_disposed_handler_scope` | WASM | `app.rs` | `new_topic_signal` survives disposal of the scope it was created in |
+| `topic_signal_outlives_disposed_handler_scope` | WASM | `context.rs` | `new_topic_signal` survives disposal of the scope it was created in |
+| `armed_holds_one_row_at_a_time` | WASM | `context.rs` | `Armed`: arming one row disarms the other; `toggle` / `disarm` only touch the armed row |
+| `manual_add_rejects_invalid_date_with_a_message` | WASM | `topic_detail.rs` | manual add of an unparsable time → "Invalid date" (shown as a toast, sheet stays open) |
 | `undo_logged_event_restores_counts` | WASM | `logging.rs` | Undo deletes the logged event and brings counts back to 0 |
 | `idb_add_events_bulk_writes_all` | WASM | `db.rs` | 50 rows written in one transaction are all stored |
 | `idb_add_events_bulk_empty_is_ok` | WASM | `db.rs` | bulk insert of nothing commits |
@@ -199,7 +206,7 @@ failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 | `next_saturday_is_a_saturday_in_the_future` | WASM | `app.rs` (TEA) | the default date parses, is a Saturday and lies in the future |
 | `storage_round_trip` | WASM | `storage.rs` (TEA) | `localStorage` save + load, incl. newlines |
 | `storage_missing_key_is_none` | WASM | `storage.rs` (TEA) | unknown key → `None` |
-| `refresh_all_counts_corrects_stale_signal` | WASM | `app.rs` | `refresh_all_topic_counts` updates stale Leptos signals to match recomputed IDB counts |
+| `refresh_all_counts_corrects_stale_signal` | WASM | `startup.rs` | `refresh_all_topic_counts` updates stale Leptos signals to match recomputed IDB counts |
 | `test_inline_bodies_skip_external_scripts` | Python | `test_csp.py` | only `<script>` elements without `src` are hashed |
 | `test_hash_source_matches_known_value` | Python | `test_csp.py` | sha256 source matches the CSP spec's example |
 | `test_secure_page_puts_policy_first_in_head` | Python | `test_csp.py` | meta is the first `<head>` child, lists both hashes, no `unsafe-inline`, rest untouched |
@@ -291,13 +298,19 @@ To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 | File | Purpose |
 |------|---------|
 | `tools/trackit/src/main.rs` | Entry point — mounts the Leptos app |
-| `tools/trackit/src/app.rs` | `App` root: context types, startup, `?add=` deep links, foreground recount (`refresh_all_topic_counts`), `new_topic_signal` |
-| `tools/trackit/src/topic_card.rs` | `TopicCard`: one list row (log, rename, ▲/▼, delete) |
-| `tools/trackit/src/topic_detail.rs` | `TopicDetail`: event list, export/import, manual add |
-| `tools/trackit/src/event_detail.rs` | `EventDetail`: time, note and location of one event |
-| `tools/trackit/src/stats.rs` | `StatsCard`: per-day/week column chart, average interval |
+| `tools/trackit/src/app.rs` | `App` root: provides the state, starts `boot`, lays out the three screens |
+| `tools/trackit/src/context.rs` | Context types (`TopicList`, `Editing`, `Nav`, `PendingDelete(Armed)`, `DetailEvents`, `AppOwner`), `ctx::<T>()`, `find_topic`, `new_topic_signal`, `provide_app_state` |
+| `tools/trackit/src/startup.rs` | `boot` (open DB, load headers, apply `?add=`), `refresh_all_topic_counts`, `install_foreground_refresh` |
+| `tools/trackit/src/deep_link.rs` | `?add=` links: `parse_add_param_raw`, `read_add_param`, `apply_add`, `strip_query` |
+| `tools/trackit/src/header.rs` | `NavHeader` (‹ Back headers), `OverviewHeader` with `BackupButtons` and `AddTopicBar` |
+| `tools/trackit/src/topic_list.rs` | `TopicListView`: loading / storage error / empty state and the `TopicCard`s |
+| `tools/trackit/src/topic_card.rs` | `TopicCard`: one list row (log, rename, ▲/▼, delete); `counts_summary` |
+| `tools/trackit/src/topic_detail.rs` | `TopicDetail` (stats, list, export), `EventListItem`, `ManualAddSheet` |
+| `tools/trackit/src/event_detail.rs` | `EventDetail`: `EventEditCard` (time, note), `LocationCard`, `DetailRow` |
+| `tools/trackit/src/stats.rs` | `StatsCard`: per-day/week column chart (`StatsPeriod`), average interval |
+| `tools/trackit/src/gestures.rs` | `swipe_back` handlers; pure `is_back_swipe` / `row_swipe` thresholds |
 | `tools/trackit/src/toasts.rs` | `Toast`, `Toasts`, `ToastBar` |
-| `tools/trackit/src/logging.rs` | `record_event` (atomic write, then GPS fix), `undo_logged_event` |
+| `tools/trackit/src/logging.rs` | `record_event` (atomic write, then GPS fix), `undo_logged_event`, `show_logged_toast` ("Logged in X · Undo") |
 | `tools/trackit/src/import.rs` | `import_into_topic`, `import_backup`, pure `plan_import`, `ImportOutcome`, toast text; `other_topic_names` / `next_position` over the `TopicList` |
 | `tools/trackit/src/db.rs` | IndexedDB via `rexie`: schema + store/index names, `set_db` / `get_db`, one function per read/write (`db::save_topic_header`, `db::delete_topic`, …) |
 | `tools/trackit/src/model.rs` | *Pure.* `TopicHeader`, `EventRow`, `Bounds`, `Counts`, `event_row_counts`, `with_added_event`, `DAY_MS` |
@@ -306,7 +319,7 @@ To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 | `tools/trackit/src/backup.rs` | Import/export formats: plain-text lines (`normalize_import_line`, `parse_import_line`, `format_topic_export`, `export_topic`) and the JSON backup (`BulkExport`, `bulk_export_json`, `parse_bulk_import`, `export_all`), `merge_new_events` |
 | `tools/trackit/src/time.rs` | The clock and local calendar: `LocalParts` (pure formats), `iso_string`, `new_id`, `EventRow::now` / `::at`, `parse_local_datetime`, `time_boundaries`, `day_starts` / `week_starts`, `short_day_label` |
 | `tools/trackit/src/geo.rs` | `GpsFix`, `get_gps`, `map_url` |
-| `tools/trackit/src/files.rs` | `download_text` (Blob + temporary `<a download>`) |
+| `tools/trackit/src/files.rs` | `picked_file` + `read_text` (`Blob::text`) for file inputs, `download_text` (Blob + temporary `<a download>`) |
 | `tools/trackit/src/text.rs` | `count_noun` |
 | `tools/trackit/src/lib.rs` | Re-exports for the `trackitlib` rlib crate |
 | `tools/tech-event-announce/src/app.rs` | Form + output cards (copy to clipboard, Mastodon char counter) |
@@ -400,23 +413,28 @@ Logging an event (`record_event` in `logging.rs`) writes the event and the bumpe
 
 ### Reactive model
 
-Leptos signals are the only state:
+Leptos signals are the only state. `provide_app_state()` (`context.rs`) creates every context value,
+each a `Copy` newtype so lookups never confuse two signals of one type; components read them with
+`ctx::<T>()`:
 - `TopicList` = `RwSignal<Vec<RwSignal<TopicHeader>>>` — outer signal changes on add/remove, inner signals change when counts change (avoids full list re-renders)
-- Three newtype-wrapped `RwSignal<bool>` passed via Leptos context: `Editing`, `ShowDetail`, `ShowEventDetail`
-- `PendingDelete(RwSignal<Option<String>>)` in context: topic whose "−" was tapped and now shows the red "Delete" confirm button; cleared when edit mode ends. Edit mode is also left automatically when the last topic is deleted.
+- `Editing(RwSignal<bool>)`: the overview's edit mode
+- `Nav { show_detail, topic_id, show_event, event }`: which screens are pushed and what they show; `open_topic` / `open_event` / `back_from_*` set each pair together
+- `PendingDelete(Armed)`: topic whose "−" was tapped and now shows the red "Delete" confirm button; cleared when edit mode ends. Edit mode is also left automatically when the last topic is deleted. `Armed` (one revealed row id) also holds the swiped event in `TopicDetail`.
+- `AppOwner`: the `App`'s `Owner`, for creating topic signals from handlers
 - `Toasts` (Copy handle: `RwSignal<Option<Toast>>` + generation counter) in context; `<ToastBar/>` renders it in an `aria-live` region and hides it after 4 s. `Toast.undo` is an `Arc<dyn Fn>`, deliberately not a Leptos `Callback` (see Gotchas). Used for "Logged in X · Undo" and import summaries.
 - Per-`TopicCard` local state: `renaming: RwSignal<Option<String>>` (inline rename draft in edit mode)
-- `App` keeps `db_ready: RwSignal<bool>` and `db_error: RwSignal<Option<String>>` locally; `open_db()` returns `Result` and a failure renders a "Storage unavailable" message
-- Topic signals are created only via `new_topic_signal(&app_owner, h)` so they are owned by `App` (see Gotchas)
-- `RwSignal<Option<EventRow>>` in context holds the event currently open in the event detail screen
+- `App` keeps `ready: RwSignal<bool>` and `error: RwSignal<Option<String>>` locally (set by `startup::boot`); `open_db()` returns `Result` and a failure renders a "Storage unavailable" message
+- Topic signals are created only via `AppOwner::topic_signal(h)` (`new_topic_signal`) so they are owned by `App` (see Gotchas)
 - `DetailEvents { page, all }` in context: the events of the topic open in the detail screen (`all` = every event newest first, feeds the chart; `page` = visible prefix). Shared with the event detail screen so edits and GPS fixes show up in the list (`insert` / `replace` / `remove` / `show_enriched` keep it sorted).
 - `StatsCard` local state: `period` (30 days / 12 weeks) and the selected column
 
 IDB calls always happen inside `spawn_local` (async on the WASM event loop).
 
-Startup shows the stored headers as soon as they are loaded, then calls `refresh_all_topic_counts` (index counts for all topics in one transaction; only changed signals are updated and only changed headers saved, in one transaction). A `visibilitychange` listener registered on `document` inside `App()` runs the same recount every time the page returns to the foreground (`!document.hidden`), so the rolling 7-day count is never stale. The `Closure` is intentionally leaked (`.forget()`) because the `App` component lives for the entire page lifetime.
+Startup shows the stored headers as soon as they are loaded, then calls `refresh_all_topic_counts` (index counts for all topics in one transaction; only changed signals are updated and only changed headers saved, in one transaction). A `visibilitychange` listener registered on `document` (`startup::install_foreground_refresh`) runs the same recount every time the page returns to the foreground (`!document.hidden`), so the rolling 7-day count is never stale. The `Closure` is intentionally leaked (`.forget()`) because the `App` component lives for the entire page lifetime.
 
 ### Import / export format
+
+Files are read with `files::picked_file` + `read_text` (`Blob::text`) and offered with `files::download_text`.
 
 **Per-topic (plain-text):** one timestamp per line: `YYYY-MM-DD HH:MM:SS.mmm000`. Import parses via `js_sys::Date`; export triggers a browser download via a `Blob` URL. Accessible via the `↑` / export button inside the topic detail screen.
 

@@ -1,8 +1,8 @@
 //! Importing events into topics (plain-text file or JSON backup) and the
 //! summary shown afterwards.
 
-use crate::app::{TopicList, new_topic_signal};
 use crate::backup::{BulkExport, merge_new_events};
+use crate::context::{AppOwner, TopicList};
 use crate::db;
 use crate::model::{Bounds, Counts, EventRow, TopicHeader, event_row_counts};
 use crate::text::count_noun;
@@ -84,7 +84,7 @@ pub(crate) fn plan_import(
 pub(crate) async fn import_into_topic(
     db: &Rexie,
     topic_list: TopicList,
-    app_owner: StoredValue<Owner, LocalStorage>,
+    owner: AppOwner,
     name: String,
     incoming: Vec<EventRow>,
 ) -> Option<ImportOutcome> {
@@ -116,7 +116,7 @@ pub(crate) async fn import_into_topic(
             };
             header.set_counts(plan.counts);
             db::save_topic_header(db, &header).await;
-            let sig = app_owner.with_value(|o| new_topic_signal(o, header));
+            let sig = owner.topic_signal(header);
             topic_list.update(|rows| rows.push(sig));
         }
     }
@@ -130,14 +130,14 @@ pub(crate) async fn import_into_topic(
 pub(crate) async fn import_backup(
     db: &Rexie,
     topic_list: TopicList,
-    app_owner: StoredValue<Owner, LocalStorage>,
+    owner: AppOwner,
     bulk: BulkExport,
 ) -> String {
     let topics = bulk.topics.len();
     let mut total = ImportOutcome::default();
     let mut failed = false;
     for topic in bulk.topics {
-        match import_into_topic(db, topic_list, app_owner, topic.name, topic.events).await {
+        match import_into_topic(db, topic_list, owner, topic.name, topic.events).await {
             Some(outcome) => total = total + outcome,
             None => failed = true,
         }
@@ -292,7 +292,7 @@ mod wasm_tests {
             let header = TopicHeader::new(new_id(), "Running".into());
             let running = RwSignal::new(header);
             let list: TopicList = RwSignal::new(vec![running]);
-            (list, running, StoredValue::new_local(app.clone()))
+            (list, running, AppOwner::new(app.clone()))
         });
         db::save_topic_header(&db, &running.get_untracked()).await;
 

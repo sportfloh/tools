@@ -1,6 +1,22 @@
-//! Handing files to the user: a text download via a temporary object URL.
+//! Files in and out: reading the file picked in an `<input type="file">`,
+//! and offering text as a download.
 
 use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen_futures::JsFuture;
+
+/// The file just picked in the `<input type="file">` that fired `ev`. The
+/// input is cleared, so picking the same file again fires `change` again.
+pub(crate) fn picked_file(ev: &web_sys::Event) -> Option<web_sys::File> {
+    let input: web_sys::HtmlInputElement = ev.target()?.dyn_into().ok()?;
+    let file = input.files()?.get(0);
+    input.set_value("");
+    file
+}
+
+/// The text content of `file` (UTF-8). `None` if it cannot be read.
+pub(crate) async fn read_text(file: &web_sys::File) -> Option<String> {
+    JsFuture::from(file.text()).await.ok()?.as_string()
+}
 
 /// Offer `content` as a download named `file_name`. `None` if the browser
 /// refused any step (nothing is downloaded then).
