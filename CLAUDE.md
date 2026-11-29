@@ -67,7 +67,7 @@ workspace) and a `test` job per tool (matrix: native tests via `cargo test --lib
 `cargo test --lib` before building, so a PR merged before its CI finished still cannot deploy
 failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 
-### Current coverage (89 native + 49 WASM + 12 Python tests)
+### Current coverage (89 native + 50 WASM + 12 Python tests)
 
 | Test | Kind | Where | What it checks |
 |------|------|-------|----------------|
@@ -197,6 +197,7 @@ failing code; it builds, verifies and assembles every tool in its `TOOLS` list.
 | `armed_holds_one_row_at_a_time` | WASM | `context.rs` | `Armed`: arming one row disarms the other; `toggle` / `disarm` only touch the armed row |
 | `manual_add_rejects_invalid_date_with_a_message` | WASM | `topic_detail.rs` | manual add of an unparsable time → "Invalid date" (shown as a toast, sheet stays open) |
 | `undo_logged_event_restores_counts` | WASM | `logging.rs` | Undo deletes the logged event and brings counts back to 0 |
+| `unless_saved_reports_only_failures` | WASM | `toasts.rs` | `Toasts::unless_saved`: a failed write shows its toast, a successful one nothing |
 | `idb_add_events_bulk_writes_all` | WASM | `db.rs` | 50 rows written in one transaction are all stored |
 | `idb_add_events_bulk_empty_is_ok` | WASM | `db.rs` | bulk insert of nothing commits |
 | `idb_save_topic_headers_persists_positions` | WASM | `db.rs` | batch-saved positions come back sorted from `load_topic_headers` |
@@ -409,6 +410,8 @@ Counts (today / week / month / total) are stored **denormalized** in `TopicHeade
 
 Deleting a topic (`db::delete_topic`) fetches only the primary keys of its events (`get_all_keys` on `by_topic`) and issues all deletes plus the header delete in one transaction (`join_all`). Imports serialise all rows first and `join_all` the puts; they stay bound by IndexedDB's own write speed (~18 s for 40 000 events in headless Chromium).
 
+Topic adds, renames, reorders and deletes and event deletes update the UI first (optimistic); if the write then fails, `Toasts::unless_saved` shows a toast ("Rename not saved", "Topic not deleted – reload to see it again", …). Nothing is rolled back. An import whose header cannot be stored reports "Import failed".
+
 Logging an event (`record_event` in `logging.rs`) writes the event and the bumped header in one transaction, then attaches a GPS fix in the background via `db::enrich_gps`: it reads the *stored* row and sets only the GPS fields (so a note typed meanwhile is kept), and writes nothing if the event was deleted while waiting.
 
 `EventRow.note` (`#[serde(default)]`) is an optional free-text note. Note and time edits in the event detail screen go through `db::update_event` (writes only if the event still exists); a time edit then recomputes the topic's counts with `db::refresh_topic_counts`.
@@ -479,8 +482,13 @@ Service worker (`tools/_shared/service-worker.js`), cache `<tool>-v4`:
 - **hashed Trunk assets** (`name-<1–16 hex>.js / _bg.wasm / .css`; Trunk does not zero-pad the hash, and since 0.22
   the `.js` and `_bg.wasm` of one build carry different hashes): cache-first;
 - **other files** (manifest, icon): stale-while-revalidate;
+- every cache write goes through `putInCache`, under `event.waitUntil`, so the worker stays alive
+  until it is stored (also for the background refresh);
 - after a fresh `index.html` arrives, cached hashed assets it no longer references are pruned;
 - `activate` deletes only the tool's older caches (and trackit's legacy `event-tracker-*`).
+
+`theme-color` (index.html) and the manifest's `theme_color` are the header colour `#1c1c1e` (dark in
+both schemes); the manifest's `background_color` is the light page background `#f2f2f7`.
 
 Bump the `v4` in `CACHE_NAME` only when the caching scheme itself changes; new builds are
 handled by the hash-based pruning.

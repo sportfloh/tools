@@ -81,14 +81,22 @@ function networkFirstPage(event) {
   });
 }
 
+// Store a copy of a good response for the event's request. waitUntil keeps
+// the worker alive until it is written; this runs while the response (or a
+// background refresh already under waitUntil) is still pending, as required.
+function putInCache(event, response) {
+  if (!response.ok) return;
+  var copy = response.clone();
+  event.waitUntil(caches.open(CACHE_NAME).then(function(cache) {
+    return cache.put(event.request, copy);
+  }));
+}
+
 function cacheFirst(event) {
   return caches.match(event.request).then(function(cached) {
     if (cached) return cached;
     return fetch(event.request).then(function(response) {
-      if (response.ok) {
-        var clone = response.clone();
-        event.waitUntil(caches.open(CACHE_NAME).then(function(c) { return c.put(event.request, clone); }));
-      }
+      putInCache(event, response);
       return response;
     });
   });
@@ -97,10 +105,7 @@ function cacheFirst(event) {
 function staleWhileRevalidate(event) {
   return caches.match(event.request).then(function(cached) {
     var refresh = fetch(event.request).then(function(response) {
-      if (response.ok) {
-        var clone = response.clone();
-        caches.open(CACHE_NAME).then(function(c) { return c.put(event.request, clone); });
-      }
+      putInCache(event, response);
       return response;
     });
     if (cached) {

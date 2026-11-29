@@ -53,7 +53,8 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
                 if let Some(db) = get_db() {
                     let header = topic_signal.get_untracked();
                     spawn_local(async move {
-                        db::save_topic_header(&db, &header).await;
+                        let saved = db::save_topic_header(&db, &header).await;
+                        toasts.unless_saved(saved, "Rename not saved");
                     });
                 }
                 toasts.show(format!("Renamed to “{name}” – update ?add= shortcuts"));
@@ -99,7 +100,8 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
         topic_list.update(|rows| rows.retain(|s| s.with_untracked(|h| h.id != id)));
         if let Some(db) = get_db() {
             spawn_local(async move {
-                db::delete_topic(&db, &id).await;
+                let deleted = db::delete_topic(&db, &id).await;
+                toasts.unless_saved(deleted, "Topic not deleted – reload to see it again");
             });
         }
     };
@@ -132,7 +134,8 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
         });
         if let Some(db) = get_db() {
             spawn_local(async move {
-                db::save_topic_headers(&db, &headers).await;
+                let saved = db::save_topic_headers(&db, &headers).await;
+                toasts.unless_saved(saved, "New order not saved");
             });
         }
     };

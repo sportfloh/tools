@@ -191,7 +191,7 @@ fn AddTopicBar(name: RwSignal<String>, on_added: impl Fn() + 'static) -> impl In
         if let Some(db) = get_db() {
             let h2 = header.clone();
             spawn_local(async move {
-                db::save_topic_header(&db, &h2).await;
+                toasts.unless_saved(db::save_topic_header(&db, &h2).await, "Topic not saved");
             });
         }
         let sig = owner.topic_signal(header);
