@@ -98,7 +98,7 @@ pub(crate) fn install_foreground_refresh(topic_list: TopicList) {
 #[cfg(all(test, target_arch = "wasm32"))]
 mod wasm_tests {
     use super::*;
-    use crate::db::{add_event, open_db, save_topic_header};
+    use crate::db::{add_event, save_topic_header, test_db};
     use crate::model::{EventRow, TopicHeader};
     use crate::time::new_id;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
@@ -108,7 +108,7 @@ mod wasm_tests {
     /// counts with the values recomputed from the stored events.
     #[wasm_bindgen_test]
     async fn refresh_all_counts_corrects_stale_signal() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
 
         let topic_id = new_id();
         let header = TopicHeader {

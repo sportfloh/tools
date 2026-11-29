@@ -14,10 +14,7 @@ on:
       - '.github/actions/**'
   workflow_dispatch:
 
-# Force remaining node20 actions (actions/deploy-pages has no node24 release yet)
-# to run on Node.js 24. Remove once deploy-pages ships a node24 build.
 env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   # Every tool under tools/ that is built and published at /tools/<tool>/.
   TOOLS: trackit tech-event-announce
 
@@ -81,20 +78,12 @@ jobs:
           done
           cp tools/index.html dist/index.html
 
-      - name: Create Pages artifact
-        run: |
-          tar --dereference --hard-dereference \
-              --directory dist/ \
-              -cvf "$RUNNER_TEMP/artifact.tar" \
-              --exclude=.git --exclude=.github \
-              .
-
       - name: Upload Pages artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-pages-artifact@v5
         with:
-          name: github-pages
-          path: ${{ runner.temp }}/artifact.tar
-          if-no-files-found: error
+          path: dist/
+          # The hand-written tar this replaces kept dotfiles too.
+          include-hidden-files: true
 
   deploy:
     needs: build

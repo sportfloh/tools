@@ -288,6 +288,14 @@ pub(crate) async fn delete_topic(db: &Rexie, topic_id: &str) -> bool {
 
 // ─── Event writes ─────────────────────────────────────────────────────────────
 
+/// The database the WASM tests use, so they never touch the app's own data.
+#[cfg(all(test, target_arch = "wasm32"))]
+pub(crate) async fn test_db() -> Rexie {
+    open_db_named("trackit-test-db", DB_VERSION)
+        .await
+        .expect("test database opens")
+}
+
 /// Single-event put; production code uses the atomic / bulk variants.
 #[cfg(all(test, target_arch = "wasm32"))]
 pub(crate) async fn add_event(db: &Rexie, row: &EventRow) -> bool {
@@ -395,8 +403,8 @@ mod wasm_tests {
     use super::{
         DB_VERSION, EventRow, GpsFix, TopicHeader, add_event, add_event_and_update_header,
         add_events_bulk, count_topic_events, delete_event, delete_topic, enrich_gps,
-        load_all_topics_with_events, load_events_for_topic, load_topic_headers, open_db,
-        open_db_named, refresh_topic_counts, save_topic_header, save_topic_headers, update_event,
+        load_all_topics_with_events, load_events_for_topic, load_topic_headers, open_db_named,
+        refresh_topic_counts, save_topic_header, save_topic_headers, test_db, update_event,
     };
     use crate::model::{DAY_MS, event_row_counts};
     use crate::time::time_boundaries;
@@ -422,7 +430,7 @@ mod wasm_tests {
     // IDB: save a topic then load it back
     #[wasm_bindgen_test]
     async fn idb_save_and_load_topic() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let hdr = test_header("topic-idb-1", "Running");
         save_topic_header(&db, &hdr).await;
         let loaded = load_topic_headers(&db).await;
@@ -436,7 +444,7 @@ mod wasm_tests {
     // IDB: add an event then retrieve it by topic
     #[wasm_bindgen_test]
     async fn idb_add_and_load_events() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let ev = test_event("ev-idb-1", "topic-idb-2", 1_700_046_000_000.0);
         save_topic_header(&db, &test_header("topic-idb-2", "Cycling")).await;
         add_event(&db, &ev).await;
@@ -447,7 +455,7 @@ mod wasm_tests {
     // IDB: delete an event
     #[wasm_bindgen_test]
     async fn idb_delete_event() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let ev = test_event("ev-idb-del", "topic-idb-3", 1_700_046_000_000.0);
         save_topic_header(&db, &test_header("topic-idb-3", "Swimming")).await;
         add_event(&db, &ev).await;
@@ -459,7 +467,7 @@ mod wasm_tests {
     // IDB: deleting a topic also removes all its events
     #[wasm_bindgen_test]
     async fn idb_delete_topic_cascades() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         save_topic_header(&db, &test_header("topic-del-1", "Yoga")).await;
         add_event(&db, &test_event("ev-del-1", "topic-del-1", 1_000.0)).await;
         add_event(&db, &test_event("ev-del-2", "topic-del-1", 2_000.0)).await;
@@ -476,7 +484,7 @@ mod wasm_tests {
     // IDB: saving a topic header twice with the same ID overwrites it
     #[wasm_bindgen_test]
     async fn idb_save_topic_header_overwrites() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let mut hdr = test_header("topic-upsert-1", "Meditation");
         save_topic_header(&db, &hdr).await;
 
@@ -496,7 +504,7 @@ mod wasm_tests {
     // IDB: load_events_for_topic returns events newest-first
     #[wasm_bindgen_test]
     async fn idb_load_events_sorted_descending() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         save_topic_header(&db, &test_header("topic-sort-1", "Running")).await;
         add_event(&db, &test_event("ev-sort-1", "topic-sort-1", 1_000.0)).await;
         add_event(&db, &test_event("ev-sort-2", "topic-sort-1", 3_000.0)).await;
@@ -514,7 +522,7 @@ mod wasm_tests {
     // IDB: add_event_and_update_header writes event + header atomically
     #[wasm_bindgen_test]
     async fn idb_add_event_and_update_header_atomic() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
 
         let hdr = test_header("topic-atomic-1", "Atomic test");
         save_topic_header(&db, &hdr).await;
@@ -548,7 +556,7 @@ mod wasm_tests {
     // IDB: refresh_topic_counts overwrites stale counts with recomputed values
     #[wasm_bindgen_test]
     async fn idb_refresh_topic_counts() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
 
         // Save a topic with obviously wrong (stale) counts.
         let stale = TopicHeader {
@@ -591,7 +599,7 @@ mod wasm_tests {
     // IDB: updating an event that was deleted meanwhile must not bring it back
     #[wasm_bindgen_test]
     async fn idb_update_event_does_not_resurrect_deleted_event() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let ev = test_event("ev-update-del", "topic-update-1", 1_000.0);
         add_event(&db, &ev).await;
         delete_event(&db, "ev-update-del").await;
@@ -612,7 +620,7 @@ mod wasm_tests {
     // IDB: updating an existing event overwrites it in place
     #[wasm_bindgen_test]
     async fn idb_update_event_overwrites_existing_event() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let ev = test_event("ev-update-upd", "topic-update-2", 1_000.0);
         add_event(&db, &ev).await;
 
@@ -642,7 +650,7 @@ mod wasm_tests {
     // IDB: bulk insert stores every row in one go
     #[wasm_bindgen_test]
     async fn idb_add_events_bulk_writes_all() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let rows: Vec<EventRow> = (0..50)
             .map(|i| test_event(&format!("ev-bulk-{i}"), "topic-bulk-1", i as f64))
             .collect();
@@ -657,7 +665,7 @@ mod wasm_tests {
     // IDB: bulk insert of nothing is a successful no-op
     #[wasm_bindgen_test]
     async fn idb_add_events_bulk_empty_is_ok() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         assert!(add_events_bulk(&db, &[]).await);
     }
 
@@ -714,7 +722,7 @@ mod wasm_tests {
     // IDB: a note written while the GPS fix was pending survives the fix
     #[wasm_bindgen_test]
     async fn idb_enrich_gps_keeps_note() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let ev = test_event("ev-gps-note", "topic-gps-1", 1_000.0);
         add_event(&db, &ev).await;
         let with_note = EventRow {
@@ -737,7 +745,7 @@ mod wasm_tests {
     // IDB: a GPS fix for a deleted event writes nothing
     #[wasm_bindgen_test]
     async fn idb_enrich_gps_skips_deleted_event() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let ev = test_event("ev-gps-del", "topic-gps-2", 1_000.0);
         add_event(&db, &ev).await;
         delete_event(&db, &ev.id).await;
@@ -748,7 +756,7 @@ mod wasm_tests {
     // IDB: moving an event's timestamp back a few days updates the counts
     #[wasm_bindgen_test]
     async fn idb_update_event_changes_timestamp_and_counts() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let header = test_header("topic-move-1", "Move");
         save_topic_header(&db, &header).await;
         let now = js_sys::Date::now();
@@ -776,7 +784,7 @@ mod wasm_tests {
     // IDB: index counts agree with counting the loaded events
     #[wasm_bindgen_test]
     async fn idb_count_topic_events_matches_event_row_counts() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         let b = time_boundaries();
         let d = DAY_MS;
         let rows = vec![
@@ -853,7 +861,7 @@ mod wasm_tests {
     // IDB: deleting a big topic removes all its events and nothing else
     #[wasm_bindgen_test]
     async fn idb_delete_topic_with_many_events() {
-        let db = open_db().await.unwrap();
+        let db = test_db().await;
         save_topic_header(&db, &test_header("topic-big-del", "Big")).await;
         let rows: Vec<EventRow> = (0..2000)
             .map(|i| test_event(&format!("big-del-{i}"), "topic-big-del", i as f64))

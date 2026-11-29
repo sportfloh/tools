@@ -43,10 +43,11 @@ fi
 # rustup installs whatever is missing on first use inside the repo) -------------
 try "the Rust toolchain" sh -c 'cd "$1" && rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install' _ "$REPO"
 
-# --- cargo-binstall ------------------------------------------------------------
+# --- cargo-binstall (installer script and binary pinned to one release) --------
+BINSTALL_VERSION=1.29.0
 install_binstall() {
-    curl -sSfL https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh \
-        | bash >/dev/null 2>&1
+    curl -sSfL "https://raw.githubusercontent.com/cargo-bins/cargo-binstall/v$BINSTALL_VERSION/install-from-binstall-release.sh" \
+        | BINSTALL_VERSION="$BINSTALL_VERSION" bash >/dev/null 2>&1
 }
 have cargo-binstall || try cargo-binstall install_binstall
 
