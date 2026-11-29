@@ -6,8 +6,8 @@
   "scope": "/tools/trackit/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f5f7fa",
-  "theme_color": "#4a90e2",
+  "background_color": "#f2f2f7",
+  "theme_color": "#1c1c1e",
   "icons": [
     {
       "src": "icon.svg",
