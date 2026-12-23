@@ -4,6 +4,7 @@
 
 use crate::model::{EventRow, TopicHeader};
 use crate::toasts::Toasts;
+use crate::topics::by_most_entries;
 use leptos::prelude::*;
 
 /// Look up a context value provided by `provide_app_state`.
@@ -30,7 +31,9 @@ pub(crate) fn find_topic(
 /// The topics in display order (see `topics::by_most_entries`). Tracks the
 /// list and every header, so a changed count or name re-sorts it.
 pub(crate) fn sorted_topics(topic_list: TopicList) -> Vec<RwSignal<TopicHeader>> {
-    topic_list.get()
+    let mut rows = topic_list.get();
+    rows.sort_by(|a, b| a.with(|a| b.with(|b| by_most_entries(a, b))));
+    rows
 }
 
 /// Create a topic's signal owned by `owner` (the `App`), not by whichever
@@ -58,7 +61,7 @@ impl AppOwner {
 
 // ─── Screens ──────────────────────────────────────────────────────────────────
 
-/// The overview's edit mode (rename, reorder, delete).
+/// The overview's edit mode (rename, delete).
 #[derive(Clone, Copy)]
 pub(crate) struct Editing(pub(crate) RwSignal<bool>);
 

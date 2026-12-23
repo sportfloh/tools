@@ -16,10 +16,6 @@ pub(crate) struct TopicHeader {
     pub count_today: u32,
     pub count_week: u32,
     pub count_month: u32,
-    /// Sort key for the topic list (edit mode ▲/▼). Records written before
-    /// this field existed load as 0; ties are ordered by name.
-    #[serde(default)]
-    pub position: u32,
 }
 
 impl TopicHeader {
@@ -32,7 +28,6 @@ impl TopicHeader {
             count_today: 0,
             count_week: 0,
             count_month: 0,
-            position: 0,
         }
     }
 
@@ -314,6 +309,15 @@ mod tests {
         let json = serde_json::to_string(&h).unwrap();
         let h2: TopicHeader = serde_json::from_str(&json).unwrap();
         assert_eq!(h, h2);
+    }
+
+    /// Records written while topics were ordered by hand carry a `position`.
+    #[test]
+    fn topic_header_with_legacy_position_deserializes() {
+        let h = TopicHeader::new("abc".into(), "Running".into());
+        let mut json = serde_json::to_value(&h).unwrap();
+        json["position"] = 3.into();
+        assert_eq!(serde_json::from_value::<TopicHeader>(json).unwrap(), h);
     }
 
     #[test]

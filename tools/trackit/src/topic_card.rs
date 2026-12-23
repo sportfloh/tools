@@ -1,4 +1,4 @@
-//! One row of the topic list (log, rename, reorder, delete).
+//! One row of the topic list (log, rename, delete).
 
 use crate::context::{DetailEvents, Editing, Nav, PendingDelete, TopicList, ctx};
 use crate::db::{self, get_db};
@@ -6,7 +6,7 @@ use crate::import::other_topic_names;
 use crate::logging::{record_event, show_logged_toast};
 use crate::model::{Counts, EventRow, TopicHeader};
 use crate::toasts::Toasts;
-use crate::topics::{Direction, move_item, validate_topic_name};
+use crate::topics::validate_topic_name;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -106,46 +106,6 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
         }
     };
 
-    // ▲/▼ in edit mode: swap with the neighbour, then persist every position
-    // so legacy records (all position 0) get a stable order too.
-    let move_topic = move |dir: Direction| {
-        let mut moved = false;
-        topic_list.update(|rows| {
-            let idx =
-                id.with_value(|id| rows.iter().position(|s| s.with_untracked(|h| &h.id == id)));
-            if let Some(idx) = idx {
-                moved = move_item(rows, idx, dir);
-            }
-        });
-        if !moved {
-            return;
-        }
-        let headers: Vec<TopicHeader> = topic_list.with_untracked(|rows| {
-            rows.iter()
-                .enumerate()
-                .map(|(i, s)| {
-                    let i = i as u32;
-                    if s.with_untracked(|h| h.position != i) {
-                        s.update(|h| h.position = i);
-                    }
-                    s.get_untracked()
-                })
-                .collect()
-        });
-        if let Some(db) = get_db() {
-            spawn_local(async move {
-                let saved = db::save_topic_headers(&db, &headers).await;
-                toasts.unless_saved(saved, "New order not saved");
-            });
-        }
-    };
-    let is_at = move |first: bool| {
-        topic_list.with(|rows| {
-            let end = if first { rows.first() } else { rows.last() };
-            end.is_some_and(|s| id.with_value(|id| s.with_untracked(|h| &h.id == id)))
-        })
-    };
-
     let go_detail = move |ev: leptos::ev::MouseEvent| {
         ev.stop_propagation();
         nav.open_topic(id.get_value());
@@ -201,32 +161,8 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
             </Show>
             <Show
                 when=is_pending_delete
-                fallback=move || if editing.get() {
-                    view! {
-                        <div class="reorder-buttons">
-                            <button
-                                class="btn-reorder"
-                                type="button"
-                                disabled=move || is_at(true)
-                                on:click=move |_| move_topic(Direction::Up)
-                                aria-label=move || format!("Move {} up", topic_name.get())
-                            >
-                                "▲"
-                            </button>
-                            <button
-                                class="btn-reorder"
-                                type="button"
-                                disabled=move || is_at(false)
-                                on:click=move |_| move_topic(Direction::Down)
-                                aria-label=move || format!("Move {} down", topic_name.get())
-                            >
-                                "▼"
-                            </button>
-                        </div>
-                    }
-                    .into_any()
-                } else {
-                    view! {
+                fallback=move || view! {
+                    <Show when=move || !editing.get()>
                         <button
                             class="btn-detail"
                             type="button"
@@ -236,8 +172,7 @@ pub fn TopicCard(topic_signal: RwSignal<TopicHeader>) -> impl IntoView {
                         >
                             "›"
                         </button>
-                    }
-                    .into_any()
+                    </Show>
                 }
             >
                 <button

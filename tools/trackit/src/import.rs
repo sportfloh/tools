@@ -21,11 +21,6 @@ pub(crate) fn other_topic_names(topic_list: TopicList, except: &str) -> Vec<Stri
     topics::other_names(&headers_of(topic_list), except)
 }
 
-/// Position for a newly created topic: after all existing ones.
-pub(crate) fn next_position(topic_list: TopicList) -> u32 {
-    topics::next_position(&headers_of(topic_list))
-}
-
 // ─── Import into one topic ────────────────────────────────────────────────────
 
 /// What importing one topic's events did.
@@ -112,10 +107,7 @@ pub(crate) async fn import_into_topic(
             }
         }
         None => {
-            let mut header = TopicHeader {
-                position: next_position(topic_list),
-                ..TopicHeader::new(topic_id, name)
-            };
+            let mut header = TopicHeader::new(topic_id, name);
             header.set_counts(plan.counts);
             // Without its stored header the new topic would vanish on reload.
             if !db::save_topic_header(db, &header).await {

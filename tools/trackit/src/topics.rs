@@ -1,7 +1,8 @@
-//! Rules for the topic list: name validation, ordering and reordering.
+//! Rules for the topic list: name validation and display order.
 //! Pure Rust, covered by native tests.
 
 use crate::model::TopicHeader;
+use std::cmp::Ordering;
 
 /// Why a topic name was rejected.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,49 +48,21 @@ pub(crate) fn other_names(headers: &[TopicHeader], except: &str) -> Vec<String> 
         .collect()
 }
 
-/// Position for a newly created topic: after all existing ones.
-pub(crate) fn next_position(headers: &[TopicHeader]) -> u32 {
-    headers
-        .iter()
-        .map(|h| h.position)
-        .max()
-        .map_or(0, |max| max + 1)
-}
-
 /// Index of the topic an import of `name` belongs to (see `same_name`).
 pub(crate) fn index_of_name(headers: &[TopicHeader], name: &str) -> Option<usize> {
     headers.iter().position(|h| same_name(&h.name, name))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Direction {
-    Up,
-    Down,
+/// Display order: most entries (total) first, ties by name.
+pub(crate) fn by_most_entries(a: &TopicHeader, b: &TopicHeader) -> Ordering {
+    b.count_total
+        .cmp(&a.count_total)
+        .then_with(|| a.name.cmp(&b.name))
 }
 
-/// Swap `items[idx]` with its neighbour in `dir`. Returns `false` (and leaves
-/// `items` unchanged) when there is no neighbour that way.
-pub(crate) fn move_item<T>(items: &mut [T], idx: usize, dir: Direction) -> bool {
-    let other = match dir {
-        Direction::Up => idx.checked_sub(1),
-        Direction::Down => Some(idx + 1),
-    };
-    match other {
-        Some(other) if idx < items.len() && other < items.len() => {
-            items.swap(idx, other);
-            true
-        }
-        _ => false,
-    }
-}
-
-/// Order topics for display: by `position`, then by name.
+/// Sort topics into display order (see `by_most_entries`).
 pub(crate) fn sort_topics(headers: &mut [TopicHeader]) {
-    headers.sort_by(|a, b| {
-        a.position
-            .cmp(&b.position)
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    headers.sort_by(by_most_entries);
 }
 
 #[cfg(test)]
@@ -100,11 +73,8 @@ mod tests {
         v.iter().map(|s| s.to_string()).collect()
     }
 
-    fn header(id: &str, name: &str, position: u32) -> TopicHeader {
-        TopicHeader {
-            position,
-            ..TopicHeader::new(id.into(), name.into())
-        }
+    fn header(id: &str, name: &str) -> TopicHeader {
+        TopicHeader::new(id.into(), name.into())
     }
 
     #[test]
@@ -139,44 +109,19 @@ mod tests {
 
     #[test]
     fn other_names_skips_the_given_topic() {
-        let list = [header("a", "Run", 0), header("b", "Yoga", 1)];
+        let list = [header("a", "Run"), header("b", "Yoga")];
         assert_eq!(other_names(&list, "a"), ["Yoga"]);
         assert_eq!(other_names(&list, ""), ["Run", "Yoga"]);
-    }
-
-    #[test]
-    fn next_position_is_after_the_last_topic() {
-        assert_eq!(next_position(&[]), 0);
-        let list = [header("a", "Run", 3), header("b", "Yoga", 1)];
-        assert_eq!(next_position(&list), 4);
     }
 
     #[test]
     fn index_of_name_ignores_case_and_whitespace() {
         // An import of "running.txt" belongs to the existing "Running", just
         // as validate_topic_name would reject creating "running" next to it.
-        let list = [header("a", "Yoga", 0), header("b", "Running", 1)];
+        let list = [header("a", "Yoga"), header("b", "Running")];
         assert_eq!(index_of_name(&list, "running"), Some(1));
         assert_eq!(index_of_name(&list, " YOGA "), Some(0));
         assert_eq!(index_of_name(&list, "Swim"), None);
-    }
-
-    #[test]
-    fn move_item_up_and_down() {
-        let mut v = vec!['a', 'b', 'c'];
-        assert!(move_item(&mut v, 2, Direction::Up));
-        assert_eq!(v, ['a', 'c', 'b']);
-        assert!(move_item(&mut v, 0, Direction::Down));
-        assert_eq!(v, ['c', 'a', 'b']);
-    }
-
-    #[test]
-    fn move_item_at_the_ends_is_a_no_op() {
-        let mut v = vec!['a', 'b'];
-        assert!(!move_item(&mut v, 0, Direction::Up));
-        assert!(!move_item(&mut v, 1, Direction::Down));
-        assert!(!move_item(&mut v, 5, Direction::Up));
-        assert_eq!(v, ['a', 'b']);
     }
 
     #[test]

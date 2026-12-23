@@ -5,9 +5,7 @@ use crate::backup::{export_all, parse_bulk_import, parse_import_line};
 use crate::context::{AppOwner, Editing, TopicList, ctx};
 use crate::db::{self, get_db};
 use crate::files::{picked_file, read_text};
-use crate::import::{
-    import_backup, import_into_topic, import_message, next_position, other_topic_names,
-};
+use crate::import::{import_backup, import_into_topic, import_message, other_topic_names};
 use crate::model::{EventRow, TopicHeader};
 use crate::time::new_id;
 use crate::toasts::Toasts;
@@ -184,10 +182,7 @@ fn AddTopicBar(name: RwSignal<String>, on_added: impl Fn() + 'static) -> impl In
                 return;
             }
         };
-        let header = TopicHeader {
-            position: next_position(topic_list),
-            ..TopicHeader::new(new_id(), name)
-        };
+        let header = TopicHeader::new(new_id(), name);
         if let Some(db) = get_db() {
             let h2 = header.clone();
             spawn_local(async move {

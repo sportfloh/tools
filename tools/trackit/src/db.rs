@@ -227,7 +227,7 @@ pub(crate) async fn save_topic_header(db: &Rexie, h: &TopicHeader) -> bool {
     .is_some()
 }
 
-/// Save several headers (e.g. after reordering) in one transaction.
+/// Save several headers (e.g. after a recount) in one transaction.
 pub(crate) async fn save_topic_headers(db: &Rexie, headers: &[TopicHeader]) -> bool {
     async {
         let (tx, store) = store_tx(db, TOPICS, TransactionMode::ReadWrite)?;
@@ -669,21 +669,21 @@ mod wasm_tests {
         assert!(add_events_bulk(&db, &[]).await);
     }
 
-    // IDB: positions saved in one batch come back in that order
+    // IDB: headers saved in one batch come back with the most entries first
     #[wasm_bindgen_test]
-    async fn idb_save_topic_headers_persists_positions() {
+    async fn idb_save_topic_headers_come_back_by_total() {
         let db = open_db_named("trackit-test-order", 1).await.unwrap();
         let mut headers = vec![
             TopicHeader {
-                position: 2,
+                count_total: 0,
                 ..test_header("o-1", "A")
             },
             TopicHeader {
-                position: 0,
+                count_total: 2,
                 ..test_header("o-2", "B")
             },
             TopicHeader {
-                position: 1,
+                count_total: 1,
                 ..test_header("o-3", "C")
             },
         ];
@@ -695,9 +695,9 @@ mod wasm_tests {
             .collect();
         assert_eq!(loaded, ["o-2", "o-3", "o-1"]);
 
-        // Moving again overwrites the stored positions.
-        headers[0].position = 0;
-        headers[1].position = 1;
+        // Saving again overwrites the stored totals.
+        headers[0].count_total = 4;
+        headers[1].count_total = 3;
         assert!(save_topic_headers(&db, &headers[..2]).await);
         let loaded: Vec<String> = load_topic_headers(&db)
             .await
@@ -889,11 +889,11 @@ mod wasm_tests {
             .unwrap();
         let headers = [
             TopicHeader {
-                position: 1,
+                count_total: 1,
                 ..test_header("all-b", "B")
             },
             TopicHeader {
-                position: 0,
+                count_total: 2,
                 ..test_header("all-a", "A")
             },
         ];

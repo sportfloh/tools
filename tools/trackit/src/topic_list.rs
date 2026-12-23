@@ -1,7 +1,7 @@
 //! The overview's list: loading / storage error / empty states and one
 //! `TopicCard` per topic.
 
-use crate::context::{TopicList, ctx};
+use crate::context::{TopicList, ctx, sorted_topics};
 use crate::topic_card::TopicCard;
 use leptos::prelude::*;
 
@@ -11,6 +11,9 @@ pub(crate) fn TopicListView(
     error: RwSignal<Option<String>>,
 ) -> impl IntoView {
     let topic_list = ctx::<TopicList>();
+    // Notifies only when the order or the set of topics changes, not on every
+    // logged event.
+    let rows = Memo::new(move |_| sorted_topics(topic_list));
     view! {
         <main class="app-main">
             <div class="topic-list">
@@ -31,7 +34,7 @@ pub(crate) fn TopicListView(
                     </div>
                 </Show>
                 <For
-                    each=move || topic_list.get()
+                    each=move || rows.get()
                     key=|sig| sig.with_untracked(|h| h.id.clone())
                     children=|sig| view! { <TopicCard topic_signal=sig /> }
                 />
