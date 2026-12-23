@@ -27,6 +27,12 @@ pub(crate) fn find_topic(
         .copied()
 }
 
+/// The topics in display order (see `topics::by_most_entries`). Tracks the
+/// list and every header, so a changed count or name re-sorts it.
+pub(crate) fn sorted_topics(topic_list: TopicList) -> Vec<RwSignal<TopicHeader>> {
+    topic_list.get()
+}
+
 /// Create a topic's signal owned by `owner` (the `App`), not by whichever
 /// reactive scope happens to be current. Inside an event handler that is the
 /// handler's view scope, e.g. the `<Show when=adding>` form, which is disposed
@@ -275,6 +281,22 @@ mod wasm_tests {
             sig.try_get_untracked().is_some(),
             "topic signal was disposed with the handler scope"
         );
+    }
+
+    /// A topic moves up as soon as its total overtakes another's.
+    #[wasm_bindgen_test]
+    fn sorted_topics_follows_the_totals() {
+        Owner::new().with(|| {
+            let topic = |name: &str| RwSignal::new(TopicHeader::new(name.into(), name.into()));
+            let (a, b) = (topic("A"), topic("B"));
+            let list: TopicList = RwSignal::new(vec![a, b]);
+            let order = Memo::new(move |_| sorted_topics(list));
+            assert_eq!(order.get_untracked(), [a, b]);
+            b.update(|h| h.count_total = 1);
+            assert_eq!(order.get_untracked(), [b, a]);
+            a.update(|h| h.count_total = 2);
+            assert_eq!(order.get_untracked(), [a, b]);
+        });
     }
 
     /// Arming one row disarms the other; toggling and disarming only touch

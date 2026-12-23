@@ -180,12 +180,14 @@ mod tests {
     }
 
     #[test]
-    fn sort_topics_by_position_then_name() {
-        let h = |name: &str, position| header(name, name, position);
-        // Legacy records all have position 0 and fall back to name order.
-        let mut v = vec![h("Yoga", 0), h("Swim", 2), h("Run", 0), h("Bike", 1)];
+    fn sort_topics_by_total_then_name() {
+        let h = |name: &str, count_total| TopicHeader {
+            count_total,
+            ..TopicHeader::new(name.into(), name.into())
+        };
+        let mut v = vec![h("Yoga", 2), h("Swim", 0), h("Run", 2), h("Bike", 10)];
         sort_topics(&mut v);
         let names: Vec<&str> = v.iter().map(|h| h.name.as_str()).collect();
-        assert_eq!(names, ["Run", "Yoga", "Bike", "Swim"]);
+        assert_eq!(names, ["Bike", "Run", "Yoga", "Swim"]);
     }
 }
