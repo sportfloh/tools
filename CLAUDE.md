@@ -68,7 +68,7 @@ workspace) and a `test` job per tool (matrix: native tests via `cargo test --lib
 failing code; it builds, verifies and assembles every tool in its `TOOLS` list, then hands `dist/`
 to `actions/upload-pages-artifact` and `actions/deploy-pages`.
 
-### Current coverage (89 native + 50 WASM + 12 Python tests)
+### Current coverage (87 native + 51 WASM + 12 Python tests)
 
 | Test | Kind | Where | What it checks |
 |------|------|-------|----------------|
@@ -90,9 +90,7 @@ to `actions/upload-pages-artifact` and `actions/deploy-pages`.
 | `validate_topic_name_rejects_empty` | native | `topics.rs` | blank names are rejected |
 | `validate_topic_name_rejects_duplicate_ignoring_case` | native | `topics.rs` | "running" clashes with "Running" |
 | `validate_topic_name_allows_own_name` | native | `topics.rs` | keeping a topic's own name is fine (caller passes only *other* names) |
-| `move_item_up_and_down` | native | `topics.rs` | ▲/▼ swap with the neighbour |
-| `move_item_at_the_ends_is_a_no_op` | native | `topics.rs` | first ▲ / last ▼ / out-of-range index change nothing |
-| `sort_topics_by_position_then_name` | native | `topics.rs` | topic order: `position`, then name (legacy records are all 0) |
+| `sort_topics_by_total_then_name` | native | `topics.rs` | topic order: most entries first, ties by name |
 | `bucket_counts_assigns_by_half_open_ranges` | native | `stats_calc.rs` | chart buckets are `[start, next_start)`; last bucket ends at `end` |
 | `bucket_counts_ignores_out_of_range` | native | `stats_calc.rs` | events before the first bucket or at/after `end` are not counted |
 | `average_interval_needs_two_events` | native | `stats_calc.rs` | 0 or 1 events → `None` |
@@ -103,6 +101,7 @@ to `actions/upload-pages-artifact` and `actions/deploy-pages`.
 | `event_row_without_note_deserializes` | native | `model.rs` | legacy rows/backups without `note` still load (`note: None`) |
 | `event_row_note_round_trips` | native | `model.rs` | `note` survives JSON serialisation |
 | `topic_header_serde_round_trip` | native | `model.rs` | `TopicHeader` serialises and deserialises correctly |
+| `topic_header_with_legacy_position_deserializes` | native | `model.rs` | headers stored with the former `position` field still load |
 | `event_row_serde_round_trip` | native | `model.rs` | `EventRow` serialises and deserialises correctly |
 | `bulk_export_serde_round_trip` | native | `backup.rs` | `BulkExport` + `TopicExport` round-trip through JSON |
 | `parse_bulk_import_valid` | native | `backup.rs` | valid JSON deserialises to `BulkExport` with correct fields |
@@ -115,7 +114,6 @@ to `actions/upload-pages-artifact` and `actions/deploy-pages`.
 | `format_topic_export_sorts_oldest_first` | native | `backup.rs` | plain-text export lines, oldest first, `….mmm000` |
 | `local_parts_formats_pad_every_field` | native | `time.rs` | `LocalParts`: `datetime_local` / `display` / `export_line` / `date` formats |
 | `other_names_skips_the_given_topic` | native | `topics.rs` | names of all topics but one (or all with `""`) |
-| `next_position_is_after_the_last_topic` | native | `topics.rs` | `max(position) + 1`, 0 for an empty list |
 | `index_of_name_ignores_case_and_whitespace` | native | `topics.rs` | an import of "running" belongs to topic "Running" |
 | `plan_import_rekeys_new_rows_and_counts_all` | native | `import.rs` | duplicates dropped, new rows get fresh ids + the topic id, counts cover old + new |
 | `backup_message_notes_failures` | native | `import.rs` | backup toast text, with " – some topics failed" |
@@ -195,13 +193,14 @@ to `actions/upload-pages-artifact` and `actions/deploy-pages`.
 | `idb_enrich_gps_skips_deleted_event` | WASM | `db.rs` | a GPS fix for a deleted event writes nothing, returns `None` |
 | `idb_open_failure_returns_err` | WASM | `db.rs` | a rejected IDB open (version downgrade) returns `Err` instead of panicking |
 | `topic_signal_outlives_disposed_handler_scope` | WASM | `context.rs` | `new_topic_signal` survives disposal of the scope it was created in |
+| `sorted_topics_follows_the_totals` | WASM | `context.rs` | a topic moves up as soon as its total overtakes another's |
 | `armed_holds_one_row_at_a_time` | WASM | `context.rs` | `Armed`: arming one row disarms the other; `toggle` / `disarm` only touch the armed row |
 | `manual_add_rejects_invalid_date_with_a_message` | WASM | `topic_detail.rs` | manual add of an unparsable time → "Invalid date" (shown as a toast, sheet stays open) |
 | `undo_logged_event_restores_counts` | WASM | `logging.rs` | Undo deletes the logged event and brings counts back to 0 |
 | `unless_saved_reports_only_failures` | WASM | `toasts.rs` | `Toasts::unless_saved`: a failed write shows its toast, a successful one nothing |
 | `idb_add_events_bulk_writes_all` | WASM | `db.rs` | 50 rows written in one transaction are all stored |
 | `idb_add_events_bulk_empty_is_ok` | WASM | `db.rs` | bulk insert of nothing commits |
-| `idb_save_topic_headers_persists_positions` | WASM | `db.rs` | batch-saved positions come back sorted from `load_topic_headers` |
+| `idb_save_topic_headers_come_back_by_total` | WASM | `db.rs` | batch-saved headers come back from `load_topic_headers` with the most entries first |
 | `idb_count_topic_events_matches_event_row_counts` | WASM | `db.rs` | index counts (`count_topic_events`) equal `event_row_counts` for today / 3 d / 10 d / last month / future events |
 | `idb_upgrade_v1_to_v2_keeps_data_and_indexes_it` | WASM | `db.rs` | a v1 DB opened with the v2 schema keeps its events and counts them via `by_topic_time` |
 | `idb_delete_topic_with_many_events` | WASM | `db.rs` | deleting a topic with 2 000 events removes them all, other topics untouched |
@@ -303,22 +302,22 @@ To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 |------|---------|
 | `tools/trackit/src/main.rs` | Entry point — mounts the Leptos app |
 | `tools/trackit/src/app.rs` | `App` root: provides the state, starts `boot`, lays out the three screens |
-| `tools/trackit/src/context.rs` | Context types (`TopicList`, `Editing`, `Nav`, `PendingDelete(Armed)`, `DetailEvents`, `AppOwner`), `ctx::<T>()`, `find_topic`, `new_topic_signal`, `provide_app_state` |
+| `tools/trackit/src/context.rs` | Context types (`TopicList`, `Editing`, `Nav`, `PendingDelete(Armed)`, `DetailEvents`, `AppOwner`), `ctx::<T>()`, `find_topic`, `sorted_topics`, `new_topic_signal`, `provide_app_state` |
 | `tools/trackit/src/startup.rs` | `boot` (open DB, load headers, apply `?add=`), `refresh_all_topic_counts`, `install_foreground_refresh` |
 | `tools/trackit/src/deep_link.rs` | `?add=` links: `parse_add_param_raw`, `read_add_param`, `apply_add`, `strip_query` |
 | `tools/trackit/src/header.rs` | `NavHeader` (‹ Back headers), `OverviewHeader` with `BackupButtons` and `AddTopicBar` |
 | `tools/trackit/src/topic_list.rs` | `TopicListView`: loading / storage error / empty state and the `TopicCard`s |
-| `tools/trackit/src/topic_card.rs` | `TopicCard`: one list row (log, rename, ▲/▼, delete); `counts_summary` |
+| `tools/trackit/src/topic_card.rs` | `TopicCard`: one list row (log, rename, delete); `counts_summary` |
 | `tools/trackit/src/topic_detail.rs` | `TopicDetail` (stats, list, export), `EventListItem`, `ManualAddSheet` |
 | `tools/trackit/src/event_detail.rs` | `EventDetail`: `EventEditCard` (time, note), `LocationCard`, `DetailRow` |
 | `tools/trackit/src/stats.rs` | `StatsCard`: per-day/week column chart (`StatsPeriod`), average interval |
 | `tools/trackit/src/gestures.rs` | `swipe_back` handlers; pure `is_back_swipe` / `row_swipe` thresholds |
 | `tools/trackit/src/toasts.rs` | `Toast`, `Toasts`, `ToastBar` |
 | `tools/trackit/src/logging.rs` | `record_event` (atomic write, then GPS fix), `undo_logged_event`, `show_logged_toast` ("Logged in X · Undo") |
-| `tools/trackit/src/import.rs` | `import_into_topic`, `import_backup`, pure `plan_import`, `ImportOutcome`, toast text; `other_topic_names` / `next_position` over the `TopicList` |
+| `tools/trackit/src/import.rs` | `import_into_topic`, `import_backup`, pure `plan_import`, `ImportOutcome`, toast text; `other_topic_names` over the `TopicList` |
 | `tools/trackit/src/db.rs` | IndexedDB via `rexie`: schema + store/index names, `set_db` / `get_db`, one function per read/write (`db::save_topic_header`, `db::delete_topic`, …) |
 | `tools/trackit/src/model.rs` | *Pure.* `TopicHeader`, `EventRow`, `Bounds`, `Counts`, `event_row_counts`, `with_added_event`, `DAY_MS` |
-| `tools/trackit/src/topics.rs` | *Pure.* Topic name rules (`same_name`, `validate_topic_name`, `index_of_name`), `other_names`, `next_position`, `move_item`, `sort_topics` |
+| `tools/trackit/src/topics.rs` | *Pure.* Topic name rules (`same_name`, `validate_topic_name`, `index_of_name`), `other_names`, display order (`by_most_entries`, `sort_topics`) |
 | `tools/trackit/src/stats_calc.rs` | *Pure.* `bucket_counts`, `average_interval_ms`, `format_interval` (the numbers behind `stats.rs`) |
 | `tools/trackit/src/backup.rs` | Import/export formats: plain-text lines (`normalize_import_line`, `parse_import_line`, `format_topic_export`, `export_topic`) and the JSON backup (`BulkExport`, `bulk_export_json`, `parse_bulk_import`, `export_all`), `merge_new_events` |
 | `tools/trackit/src/time.rs` | The clock and local calendar: `LocalParts` (pure formats), `iso_string`, `new_id`, `EventRow::now` / `::at`, `parse_local_datetime`, `time_boundaries`, `day_starts` / `week_starts`, `short_day_label` |
@@ -406,13 +405,13 @@ Schema version is `DB_VERSION` (2; `by_topic_time` was added in 2). Rexie's buil
 declared indexes on an existing store during the upgrade, so existing data is indexed
 automatically.
 
-`TopicHeader.position` (`#[serde(default)]`, so older records load as 0) orders the topic list; `load_topic_headers` returns topics sorted by `(position, name)` and `db::save_topic_headers` rewrites positions in one transaction after a ▲/▼ move. New topics get `max + 1`. Ids come from `crypto.randomUUID()` (fallback: timestamp + random outside secure contexts).
+Topics are ordered by `count_total`, highest first, ties by name (`topics::by_most_entries`); there is no manual order. Records written by older versions still carry a `position` field, which is ignored. Ids come from `crypto.randomUUID()` (fallback: timestamp + random outside secure contexts).
 
 Counts (today / week / month / total) are stored **denormalized** in `TopicHeader` and recomputed whenever events are added, deleted, or imported. `time_boundaries()` returns a `Bounds` struct, `event_row_counts()` a `Counts` struct; a single new event is applied with `with_added_event()`. Recounting does not load events: `db::count_topic_events` runs `index.count` key ranges on `by_topic_time` (and `by_topic` for the total) for any number of topics in one readonly transaction, with the same half-open bounds as `Counts::of_event`; `db::refresh_topic_counts` (one topic) uses it too and only writes the header if the counts changed.
 
 Deleting a topic (`db::delete_topic`) fetches only the primary keys of its events (`get_all_keys` on `by_topic`) and issues all deletes plus the header delete in one transaction (`join_all`). Imports serialise all rows first and `join_all` the puts; they stay bound by IndexedDB's own write speed (~18 s for 40 000 events in headless Chromium).
 
-Topic adds, renames, reorders and deletes and event deletes update the UI first (optimistic); if the write then fails, `Toasts::unless_saved` shows a toast ("Rename not saved", "Topic not deleted – reload to see it again", …). Nothing is rolled back. An import whose header cannot be stored reports "Import failed".
+Topic adds, renames and deletes and event deletes update the UI first (optimistic); if the write then fails, `Toasts::unless_saved` shows a toast ("Rename not saved", "Topic not deleted – reload to see it again", …). Nothing is rolled back. An import whose header cannot be stored reports "Import failed".
 
 Logging an event (`record_event` in `logging.rs`) writes the event and the bumped header in one transaction, then attaches a GPS fix in the background via `db::enrich_gps`: it reads the *stored* row and sets only the GPS fields (so a note typed meanwhile is kept), and writes nothing if the event was deleted while waiting.
 
@@ -427,7 +426,7 @@ Logging an event (`record_event` in `logging.rs`) writes the event and the bumpe
 Leptos signals are the only state. `provide_app_state()` (`context.rs`) creates every context value,
 each a `Copy` newtype so lookups never confuse two signals of one type; components read them with
 `ctx::<T>()`:
-- `TopicList` = `RwSignal<Vec<RwSignal<TopicHeader>>>` — outer signal changes on add/remove, inner signals change when counts change (avoids full list re-renders)
+- `TopicList` = `RwSignal<Vec<RwSignal<TopicHeader>>>` — outer signal changes on add/remove, inner signals change when counts change (avoids full list re-renders). Its own order is arbitrary: `TopicListView` renders a `Memo` of `sorted_topics`, which tracks every header, so any changed total re-sorts the rows at once (keyed rows are moved, not rebuilt)
 - `Editing(RwSignal<bool>)`: the overview's edit mode
 - `Nav { show_detail, topic_id, show_event, event }`: which screens are pushed and what they show; `open_topic` / `open_event` / `back_from_*` set each pair together
 - `PendingDelete(Armed)`: topic whose "−" was tapped and now shows the red "Delete" confirm button; cleared when edit mode ends. Edit mode is also left automatically when the last topic is deleted. `Armed` (one revealed row id) also holds the swiped event in `TopicDetail`.
@@ -449,9 +448,9 @@ Files are read with `files::picked_file` + `read_text` (`Blob::text`) and offere
 
 **Per-topic (plain-text):** one timestamp per line: `YYYY-MM-DD HH:MM:SS.mmm000`. Import parses via `js_sys::Date`; export triggers a browser download via a `Blob` URL. Accessible via the `↑` / export button inside the topic detail screen.
 
-**Bulk (JSON):** a single `trackit-YYYY-MM-DD.json` file containing all topics and all their events. Structure: `{ version: 1, topics: [{ id, name, events: [...EventRow] }] }`, topics in display order. Counts are excluded (recomputed on import). Accessible via the `⬇` (export) and `⬆` (import) buttons in the main header. A file with any other `version` is rejected.
+**Bulk (JSON):** a single `trackit-YYYY-MM-DD.json` file containing all topics and all their events. Structure: `{ version: 1, topics: [{ id, name, events: [...EventRow] }] }`, topics in display order (most entries first). Counts are excluded (recomputed on import). Accessible via the `⬇` (export) and `⬆` (import) buttons in the main header. A file with any other `version` is rejected.
 
-The formats are in `backup.rs`. Both imports go through `import_into_topic` (`import.rs`; a backup loops over its topics in `import_backup`): match the topic by name ignoring case and surrounding whitespace (`topics::same_name`, the rule topic names are validated with) or create it at the end of the list, then `plan_import` dedups by `timestamp` via `merge_new_events` (also within the file), gives new rows fresh ids and computes the counts; the rows are written in **one** transaction (`db::add_events_bulk`). The bulk export reads everything in one transaction (`db::load_all_topics_with_events`). A toast reports the result ("Imported 120 events into Running (15 duplicates skipped)", or "Not a trackit backup").
+The formats are in `backup.rs`. Both imports go through `import_into_topic` (`import.rs`; a backup loops over its topics in `import_backup`): match the topic by name ignoring case and surrounding whitespace (`topics::same_name`, the rule topic names are validated with) or create it, then `plan_import` dedups by `timestamp` via `merge_new_events` (also within the file), gives new rows fresh ids and computes the counts; the rows are written in **one** transaction (`db::add_events_bulk`). The bulk export reads everything in one transaction (`db::load_all_topics_with_events`). A toast reports the result ("Imported 120 events into Running (15 duplicates skipped)", or "Not a trackit backup").
 
 ### URL actions (Apple Shortcuts / deep links)
 
