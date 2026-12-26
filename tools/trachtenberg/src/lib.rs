@@ -1,4 +1,7 @@
+mod answer;
 mod app;
+mod problems;
+mod progress;
 mod rules;
 mod steps;
 #[path = "../../_shared/storage.rs"]
