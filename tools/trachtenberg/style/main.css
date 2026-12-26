@@ -223,6 +223,8 @@ summary:focus-visible { outline: 2px solid var(--current); outline-offset: 2px; 
 
 /* ── Guided practice and drill ─────────────────────────────────────────────── */
 .status { display: grid; gap: 10px; justify-items: center; align-content: start; min-height: 2rem; text-align: center; }
+/* Room for a step, so the keypad stays put when one is shown */
+.guided-status { min-height: 9.5rem; }
 .status .btn-primary { justify-self: stretch; }
 
 .carry-row { display: flex; align-items: center; justify-content: space-between; min-height: 2rem; font-size: .875rem; color: var(--color-muted); }

@@ -104,7 +104,7 @@ pub fn Guided(topic: Topic) -> impl IntoView {
                     })}
                 </span>
             </div>
-            <div class="status" aria-live="polite">{status}</div>
+            <div class="status guided-status" aria-live="polite">{status}</div>
         </section>
         <Keypad on_key=on_key can_delete=Signal::stored(false) can_enter=finished />
     }
