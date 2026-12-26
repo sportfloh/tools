@@ -67,6 +67,27 @@ impl Term {
     }
 }
 
+impl Term {
+    /// How the value comes about, if it is more than copying a digit.
+    pub fn expression(self) -> Option<String> {
+        match self {
+            Term::Digit {
+                digit,
+                complement_from,
+                double,
+            } => match (complement_from, double) {
+                (None, false) => None,
+                (None, true) => Some(format!("{digit} × 2")),
+                (Some(from), false) => Some(format!("{from} − {digit}")),
+                (Some(from), true) => Some(format!("({from} − {digit}) × 2")),
+            },
+            Term::HalfNeighbor(d) => Some(format!("{d} ÷ 2")),
+            Term::Units(a, b) | Term::Tens(a, b) => Some(format!("{a} × {b} = {}", a * b)),
+            Term::Neighbor(_) | Term::OddFive | Term::LeadingMinus(_) | Term::Carry(_) => None,
+        }
+    }
+}
+
 impl Step {
     /// Add the carry coming in to `terms` and work out what to write.
     fn new(
@@ -271,6 +292,21 @@ mod tests {
         );
         assert_eq!(steps[1].marks_a, [(1, Mark::Current), (0, Mark::Current)]);
         assert_eq!(steps[1].marks_b, [(0, Mark::Current), (1, Mark::Current)]);
+    }
+
+    #[test]
+    fn expressions_show_where_a_value_comes_from() {
+        let digit = |complement_from, double| Term::Digit {
+            digit: 1,
+            complement_from,
+            double,
+        };
+        assert_eq!(digit(None, false).expression(), None);
+        assert_eq!(digit(Some(9), true).expression().unwrap(), "(9 − 1) × 2");
+        assert_eq!(digit(Some(10), false).expression().unwrap(), "10 − 1");
+        assert_eq!(Term::HalfNeighbor(3).expression().unwrap(), "3 ÷ 2");
+        assert_eq!(Term::Tens(4, 6).expression().unwrap(), "4 × 6 = 24");
+        assert_eq!(Term::Carry(1).expression(), None);
     }
 
     #[test]

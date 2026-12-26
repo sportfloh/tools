@@ -1,5 +1,6 @@
 mod answer;
 mod app;
+mod i18n;
 mod problems;
 mod progress;
 mod rules;

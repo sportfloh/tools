@@ -28,23 +28,40 @@ pub struct TopicStats {
 }
 
 impl TopicStats {
-    fn record(&mut self, _correct: bool, _ms: u32) {
-        todo!()
+    fn record(&mut self, correct: bool, ms: u32) {
+        self.attempts += 1;
+        if correct {
+            self.correct += 1;
+            self.streak += 1;
+            self.best_streak = self.best_streak.max(self.streak);
+        } else {
+            self.streak = 0;
+        }
+        self.recent.push(Attempt { correct, ms });
+        let excess = self.recent.len().saturating_sub(RECENT);
+        self.recent.drain(..excess);
     }
 
-    /// Percent of recent answers that were right.
+    /// Percent of recent answers that were right, rounded.
     pub fn accuracy(&self) -> Option<u32> {
-        todo!()
+        let total = self.recent.len() as u32;
+        let right = self.recent.iter().filter(|a| a.correct).count() as u32;
+        (total > 0).then(|| (right * 100 + total / 2) / total)
     }
 
     /// Average time of the recent right answers.
     pub fn average_ms(&self) -> Option<u32> {
-        todo!()
+        average(self.recent.iter().filter(|a| a.correct).map(|a| a.ms))
     }
 
     pub fn mastered(&self) -> bool {
-        todo!()
+        self.recent.len() == RECENT && self.accuracy() >= Some(MASTERED_PERCENT)
     }
+}
+
+pub fn average(ms: impl Iterator<Item = u32>) -> Option<u32> {
+    let (sum, count) = ms.fold((0u64, 0u64), |(s, n), ms| (s + u64::from(ms), n + 1));
+    sum.checked_div(count).map(|avg| avg as u32)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,8 +82,11 @@ impl Default for Progress {
 
 impl Progress {
     /// Stored progress, or none if it is missing or unreadable.
-    pub fn from_json(_json: &str) -> Self {
-        todo!()
+    pub fn from_json(json: &str) -> Self {
+        serde_json::from_str(json)
+            .ok()
+            .filter(|p: &Progress| p.version == VERSION)
+            .unwrap_or_default()
     }
 
     pub fn to_json(&self) -> String {

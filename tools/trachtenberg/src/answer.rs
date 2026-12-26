@@ -16,8 +16,10 @@ impl Entry {
     }
 
     /// Write a digit to the left of the others, unless all `max` places are full.
-    pub fn push(&mut self, _digit: u8, _max: usize) {
-        todo!()
+    pub fn push(&mut self, digit: u8, max: usize) {
+        if self.0.len() < max {
+            self.0.push(digit);
+        }
     }
 
     pub fn pop(&mut self) {
@@ -26,8 +28,16 @@ impl Entry {
 
     /// The first step (from the right) whose digit is wrong or missing, `None`
     /// if the answer is right. Zeros in front of the number are optional.
-    pub fn first_wrong_step(&self, _steps: &[Step]) -> Option<usize> {
-        todo!()
+    pub fn first_wrong_step(&self, steps: &[Step]) -> Option<usize> {
+        // Digits may be missing only where nothing but zeros is left to write.
+        (0..self.0.len().max(steps.len())).find(|&i| {
+            let typed = self.0.get(i).copied();
+            let expected = steps.get(i).map_or(0, |s| s.write);
+            match typed {
+                Some(digit) => digit != expected,
+                None => steps[i..].iter().any(|s| s.write != 0),
+            }
+        })
     }
 }
 

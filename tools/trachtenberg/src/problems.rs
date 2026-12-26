@@ -1,6 +1,6 @@
 //! Random problems and the choice of topics for mixed practice.
 
-use crate::progress::Progress;
+use crate::progress::{Progress, TopicStats};
 use crate::rules::Topic;
 use crate::steps::{Step, rule_steps, units_tens_steps};
 
@@ -32,8 +32,14 @@ impl Problem {
         }
     }
 
-    pub fn random(_rng: &mut Rng, _topic: Topic, _level: usize) -> Self {
-        todo!()
+    pub fn random(rng: &mut Rng, topic: Topic, level: usize) -> Self {
+        let (a_digits, b_digits) = level_digits(topic, level);
+        let a = rng.number(a_digits);
+        let b = match (topic, b_digits) {
+            (Topic::Times(rule), _) => rule.multiplier,
+            (Topic::AnyByAny, digits) => rng.number(digits.unwrap_or(2)),
+        };
+        Problem { topic, a, b }
     }
 
     pub fn steps(&self) -> Vec<Step> {
@@ -58,8 +64,28 @@ pub fn level_digits(topic: Topic, level: usize) -> (u32, Option<u32>) {
 
 /// A topic for mixed practice among those already practised, weak ones more
 /// often. `None` if nothing has been practised yet.
-pub fn pick_topic(_rng: &mut Rng, _progress: &Progress) -> Option<Topic> {
-    todo!()
+pub fn pick_topic(rng: &mut Rng, progress: &Progress) -> Option<Topic> {
+    let weighted: Vec<(Topic, u32)> = Topic::all()
+        .filter_map(|topic| Some((topic, weight(progress.get(topic)?))))
+        .collect();
+    let total = weighted.iter().map(|(_, w)| w).sum::<u32>();
+    if total == 0 {
+        return None;
+    }
+    let mut left = rng.below(total);
+    weighted.into_iter().find_map(|(topic, w)| {
+        if left < w {
+            return Some(topic);
+        }
+        left -= w;
+        None
+    })
+}
+
+/// 1 for a mastered topic without mistakes, up to 13 for one always wrong.
+fn weight(stats: &TopicStats) -> u32 {
+    let errors = 100 - stats.accuracy().unwrap_or(0);
+    1 + errors / 10 + if stats.mastered() { 0 } else { 2 }
 }
 
 /// SplitMix64: tiny, and seedable for tests.
@@ -82,6 +108,12 @@ impl Rng {
     /// A number in `0..n`. The modulo bias is irrelevant for such small `n`.
     fn below(&mut self, n: u32) -> u32 {
         (self.next() % u64::from(n)) as u32
+    }
+
+    /// A number with exactly `digits` digits.
+    fn number(&mut self, digits: u32) -> u32 {
+        let low = 10u32.pow(digits - 1);
+        low + self.below(9 * low)
     }
 }
 
