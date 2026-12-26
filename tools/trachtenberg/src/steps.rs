@@ -47,19 +47,137 @@ pub struct Step {
 
 impl Term {
     pub fn value(self) -> i32 {
-        todo!()
+        match self {
+            Term::Digit {
+                digit,
+                complement_from,
+                double,
+            } => {
+                let base = complement_from.map_or(digit, |from| from - digit);
+                i32::from(base) * if double { 2 } else { 1 }
+            }
+            Term::Neighbor(d) => i32::from(d),
+            Term::HalfNeighbor(d) => i32::from(d / 2),
+            Term::OddFive => 5,
+            Term::LeadingMinus(m) => -i32::from(m),
+            Term::Units(a, b) => i32::from(a * b % 10),
+            Term::Tens(a, b) => i32::from(a * b / 10),
+            Term::Carry(c) => c as i32,
+        }
     }
+}
+
+impl Step {
+    /// Add the carry coming in to `terms` and work out what to write.
+    fn new(
+        mut terms: Vec<Term>,
+        carry_in: u32,
+        marks_a: Vec<(usize, Mark)>,
+        marks_b: Vec<(usize, Mark)>,
+    ) -> Self {
+        if carry_in > 0 {
+            terms.push(Term::Carry(carry_in));
+        }
+        // Never negative: a rule's leading_minus is always covered by the
+        // neighbor and the carry (every_rule_equals_real_multiplication).
+        let total = terms.iter().map(|t| t.value()).sum::<i32>() as u32;
+        Step {
+            terms,
+            total,
+            write: (total % 10) as u8,
+            carry: total / 10,
+            marks_a,
+            marks_b,
+        }
+    }
+}
+
+/// The decimal digits of `n`, rightmost first.
+pub fn digits(mut n: u32) -> Vec<u8> {
+    let mut out = vec![(n % 10) as u8];
+    while n >= 10 {
+        n /= 10;
+        out.push((n % 10) as u8);
+    }
+    out
 }
 
 /// `n` × the rule's multiplier. One step per digit, one for the leading 0, and
 /// one more to write a final carry if the leading total has two digits.
-pub fn rule_steps(_rule: &Rule, _n: u32) -> Vec<Step> {
-    todo!()
+pub fn rule_steps(rule: &Rule, n: u32) -> Vec<Step> {
+    let ds = digits(n);
+    let mut steps = Vec::with_capacity(ds.len() + 2);
+    let mut carry = 0;
+    for place in 0..=ds.len() {
+        let mut terms = Vec::new();
+        let mut marks = vec![(place, Mark::Current)];
+        // `None` at the leading 0.
+        let digit = ds.get(place).copied();
+        if let Some(digit) = digit.filter(|_| rule.uses_digit) {
+            terms.push(Term::Digit {
+                digit,
+                complement_from: rule.complement.then_some(if place == 0 { 10 } else { 9 }),
+                double: rule.double,
+            });
+        }
+        if place > 0 && rule.neighbor != Neighbor::None {
+            let neighbor = ds[place - 1];
+            terms.push(match rule.neighbor {
+                Neighbor::Half => Term::HalfNeighbor(neighbor),
+                _ => Term::Neighbor(neighbor),
+            });
+            marks.push((place - 1, Mark::Neighbor));
+        }
+        if rule.five_if_odd && digit.is_some_and(|d| d % 2 == 1) {
+            terms.push(Term::OddFive);
+        }
+        if digit.is_none() && rule.leading_minus > 0 {
+            terms.push(Term::LeadingMinus(rule.leading_minus));
+        }
+        let step = Step::new(terms, carry, marks, Vec::new());
+        carry = step.carry;
+        steps.push(step);
+    }
+    if carry > 0 {
+        steps.push(Step::new(Vec::new(), carry, Vec::new(), Vec::new()));
+    }
+    steps
 }
 
 /// `a × b` by units and tens: always digits(a) + digits(b) steps.
-pub fn units_tens_steps(_a: u32, _b: u32) -> Vec<Step> {
-    todo!()
+///
+/// Every digit of `b` meets two digits of `a`: the units of its product with
+/// one, and the tens of its product with that one's neighbor.
+pub fn units_tens_steps(a: u32, b: u32) -> Vec<Step> {
+    let (a, b) = (digits(a), digits(b));
+    let mut steps = Vec::with_capacity(a.len() + b.len());
+    let mut carry = 0;
+    for place in 0..a.len() + b.len() {
+        let mut terms = Vec::new();
+        let (mut marks_a, mut marks_b) = (Vec::new(), Vec::new());
+        let mut mark = |ia: usize, ib: usize| {
+            for (marks, i) in [(&mut marks_a, ia), (&mut marks_b, ib)] {
+                if !marks.contains(&(i, Mark::Current)) {
+                    marks.push((i, Mark::Current));
+                }
+            }
+        };
+        for (ib, &db) in b.iter().enumerate().take(place + 1) {
+            let ia = place - ib;
+            if let Some(&da) = a.get(ia) {
+                terms.push(Term::Units(da, db));
+                mark(ia, ib);
+            }
+            if let Some(&da) = ia.checked_sub(1).and_then(|i| a.get(i)) {
+                terms.push(Term::Tens(da, db));
+                mark(ia - 1, ib);
+            }
+        }
+        let step = Step::new(terms, carry, marks_a, marks_b);
+        carry = step.carry;
+        steps.push(step);
+    }
+    steps
 }
 
 #[cfg(test)]
