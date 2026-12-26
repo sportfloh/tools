@@ -21,8 +21,8 @@ web-sys = { workspace = true, features = [
 ] }
 wasm-bindgen-futures = { workspace = true }
 console_error_panic_hook = { workspace = true }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde = { workspace = true }
+serde_json = { workspace = true }
 serde-wasm-bindgen = "0.6"
 rexie = "0.6"
 futures = "0.3"  # join_all: issue many IndexedDB requests in one transaction at once

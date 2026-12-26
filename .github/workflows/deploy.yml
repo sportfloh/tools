@@ -16,7 +16,7 @@ on:
 
 env:
   # Every tool under tools/ that is built and published at /tools/<tool>/.
-  TOOLS: trackit tech-event-announce
+  TOOLS: trackit tech-event-announce trachtenberg
 
 permissions:
   contents: read

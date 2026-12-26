@@ -1,4 +1,5 @@
-//! Tiny `localStorage` wrapper. Every access is fallible in the browser
+//! Tiny `localStorage` wrapper, compiled into each tool that needs it with
+//! `#[path = "../../_shared/storage.rs"] mod storage;`. Every access is fallible in the browser
 //! (private mode, blocked site data), so failures just mean "nothing stored".
 
 use leptos::prelude::*;
@@ -36,15 +37,15 @@ mod wasm_tests {
 
     #[wasm_bindgen_test]
     fn storage_round_trip() {
-        save("tea.test", "Rust im Alltag\nzweite Zeile");
+        save("storage.test", "Rust im Alltag\nzweite Zeile");
         assert_eq!(
-            load("tea.test").as_deref(),
+            load("storage.test").as_deref(),
             Some("Rust im Alltag\nzweite Zeile")
         );
     }
 
     #[wasm_bindgen_test]
     fn storage_missing_key_is_none() {
-        assert_eq!(load("tea.does-not-exist"), None);
+        assert_eq!(load("storage.does-not-exist"), None);
     }
 }

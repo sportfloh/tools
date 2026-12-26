@@ -1,0 +1,23 @@
+[package]
+name = "trachtenberg"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "trachtenberglib"
+
+[dependencies]
+leptos = { workspace = true }
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+web-sys = { workspace = true, features = [
+    "Window", "Navigator", "Storage",
+    "Document", "Element", "HtmlElement",
+    "Event", "EventTarget", "KeyboardEvent", "FocusOptions",
+] }
+console_error_panic_hook = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+wasm-bindgen-test = { workspace = true }

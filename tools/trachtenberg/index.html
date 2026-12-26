@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Trachtenberg</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json"/>
+  <!-- The colour of the header bar, which is dark in both colour schemes -->
+  <meta name="theme-color" content="#1c1c1e"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+  <meta name="apple-mobile-web-app-title" content="Trachtenberg"/>
+
+  <!-- Trunk bundles -->
+  <link data-trunk rel="rust" data-bin="trachtenberg"/>
+  <link data-trunk rel="css" href="../_shared/base.css"/>
+  <link data-trunk rel="css" href="style/main.css"/>
+  <link data-trunk rel="copy-file" href="manifest.json"/>
+  <link data-trunk rel="copy-file" href="../_shared/service-worker.js"/>
+  <link data-trunk rel="copy-file" href="public/icon.svg"/>
+
+  <link data-trunk rel="inline" href="../_shared/register-sw.js"/>
+</head>
+<body></body>
+</html>
