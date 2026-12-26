@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <rect width="192" height="192" rx="32" fill="#4a90e2"/>
+  <!-- a number's digits; the current one is filled, its neighbor outlined -->
+  <rect x="34" y="46" width="34" height="44" rx="7" fill="none" stroke="white" stroke-width="7" opacity=".45"/>
+  <rect x="79" y="46" width="34" height="44" rx="7" fill="white"/>
+  <rect x="124" y="46" width="34" height="44" rx="7" fill="none" stroke="white" stroke-width="7"/>
+  <!-- both feed one digit of the answer -->
+  <path d="M96,98 V122 M141,98 Q141,112 104,120" fill="none" stroke="white" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="96" cy="140" r="13" fill="white"/>
+</svg>

@@ -1,0 +1,19 @@
+{
+  "name": "Trachtenberg",
+  "short_name": "Trachtenberg",
+  "description": "Learn and practise the Trachtenberg method of speed multiplication.",
+  "start_url": "/tools/trachtenberg/",
+  "scope": "/tools/trachtenberg/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f2f7",
+  "theme_color": "#1c1c1e",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

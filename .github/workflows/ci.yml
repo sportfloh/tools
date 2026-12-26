@@ -35,13 +35,13 @@ jobs:
         run: cargo clippy --target wasm32-unknown-unknown --all-targets -- -D warnings
 
   # Native + WASM tests per tool. The matrix stays a literal list: branch
-  # protection requires the check names `test (trackit)` / `test (tech-event-announce)`.
+  # protection requires the check names `test (<tool>)`.
   test:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        tool: [trackit, tech-event-announce]
+        tool: [trackit, tech-event-announce, trachtenberg]
     steps:
       - uses: actions/checkout@v7
 

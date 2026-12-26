@@ -56,19 +56,22 @@ cargo test --lib
 
 # WASM integration tests (from the tool directory — requires Chrome or Firefox)
 cd tools/trackit && wasm-pack test --headless --chrome
-cd tools/tech-event-announce && wasm-pack test --headless --chrome   # storage.rs only
+cd tools/tech-event-announce && wasm-pack test --headless --chrome   # storage.rs, date.rs
+cd tools/trachtenberg && wasm-pack test --headless --chrome          # state.rs, storage.rs
 ```
 
 Both workflows set up Rust through the composite action `.github/actions/setup-rust` (toolchain +
 Cargo cache, one `cache-key` per job). `ci.yml` runs on PRs: a `lint` job (CSP Python tests, `cargo fmt --check`, clippy, once for the
 workspace) and a `test` job per tool (matrix: native tests via `cargo test --lib -p <tool>`, then
-`wasm-pack test`). Branch protection needs the check names `lint`, `test (trackit)` and
-`test (tech-event-announce)`, so the matrix stays a literal list. `deploy.yml` runs
+`wasm-pack test`). Branch protection needs the check names `lint`, `test (trackit)`,
+`test (tech-event-announce)` and `test (trachtenberg)`, so the matrix stays a literal list. `deploy.yml` runs
 `cargo test --lib` before building, so a PR merged before its CI finished still cannot deploy
 failing code; it builds, verifies and assembles every tool in its `TOOLS` list, then hands `dist/`
 to `actions/upload-pages-artifact` and `actions/deploy-pages`.
 
-### Current coverage (87 native + 51 WASM + 12 Python tests)
+### Current coverage (115 native + 53 WASM + 12 Python tests)
+
+TEA = tech-event-announce, TB = trachtenberg. The two `storage.rs` tests run in both.
 
 | Test | Kind | Where | What it checks |
 |------|------|-------|----------------|
@@ -207,8 +210,38 @@ to `actions/upload-pages-artifact` and `actions/deploy-pages`.
 | `idb_load_all_topics_with_events_groups_by_topic` | WASM | `db.rs` | one read: topics in display order, each with its events newest first |
 | `import_matches_topic_name_ignoring_case` | WASM | `import.rs` | importing "running" adds to "Running" instead of creating a second topic |
 | `next_saturday_is_a_saturday_in_the_future` | WASM | `date.rs` (TEA) | the default date parses, is a Saturday and lies in the future |
-| `storage_round_trip` | WASM | `storage.rs` (TEA) | `localStorage` save + load, incl. newlines |
-| `storage_missing_key_is_none` | WASM | `storage.rs` (TEA) | unknown key → `None` |
+| `storage_round_trip` | WASM | `storage.rs` (shared) | `localStorage` save + load, incl. newlines |
+| `storage_missing_key_is_none` | WASM | `storage.rs` (shared) | unknown key → `None` |
+| `every_rule_equals_real_multiplication` | native | `steps.rs` (TB) | all ten rules × 1–9 999 equal real multiplication; carries ≤ 2 |
+| `units_tens_equals_real_multiplication` | native | `steps.rs` (TB) | the general method equals real multiplication on a grid of pairs |
+| `terms_add_up_to_the_total` | native | `steps.rs` (TB) | the terms shown for a step sum to its total |
+| `times_8_shows_the_worked_example` | native | `steps.rs` (TB) | 413 × 8: totals, terms and highlighted digits |
+| `units_tens_shows_the_worked_example` | native | `steps.rs` (TB) | 43 × 26: totals, terms and highlighted digits |
+| `expressions_show_where_a_value_comes_from` | native | `steps.rs` (TB) | "(9 − 1) × 2", "3 ÷ 2", "4 × 6 = 24" |
+| `leading_step_can_write_zero` | native | `steps.rs` (TB) | 123 × 3 ends with a written 0 |
+| `two_digit_leading_total_gets_its_own_carry_step` | native | `steps.rs` (TB) | 99 × 12: leading total 11 → extra carry step |
+| `odd_five_depends_on_the_digit_not_the_neighbor` | native | `steps.rs` (TB) | 1005 × 7 incl. zeros inside the number |
+| `push_stops_at_the_last_place` | native | `answer.rs` (TB) | typing stops when every place is filled |
+| `right_answer_with_or_without_leading_zero` | native | `answer.rs` (TB) | a leading 0 is optional |
+| `first_wrong_step_is_counted_from_the_right` | native | `answer.rs` (TB) | index of the first wrong digit |
+| `missing_digits_are_wrong` | native | `answer.rs` (TB) | a too short answer is wrong at the first missing digit |
+| `superfluous_digits_are_wrong` | native | `answer.rs` (TB) | extra non-zero digits are wrong |
+| `random_problems_have_the_level_s_digits` | native | `problems.rs` (TB) | digit counts for every topic and level |
+| `random_problems_vary` | native | `problems.rs` (TB) | the generator does not repeat one problem |
+| `mixed_practice_needs_something_practised` | native | `problems.rs` (TB) | no progress → no topic |
+| `mixed_practice_picks_practised_topics_and_favours_weak_ones` | native | `problems.rs` (TB) | weak topics come up > 3× as often |
+| `counts_and_streaks` | native | `progress.rs` (TB) | attempts, correct, streak, best streak |
+| `accuracy_and_time_of_recent_answers` | native | `progress.rs` (TB) | rounded percent; time of right answers only |
+| `old_answers_drop_out_of_the_window` | native | `progress.rs` (TB) | only the last 20 answers count |
+| `mastered_needs_a_full_window_at_90_percent` | native | `progress.rs` (TB) | 18 of 20 right is mastered; 17 of 20, or only 19 answers, is not |
+| `json_round_trip` | native | `progress.rs` (TB) | stored progress loads again |
+| `unreadable_json_starts_empty` | native | `progress.rs` (TB) | garbage or another version → empty progress |
+| `every_topic_has_a_lesson_in_every_language` | native | `i18n.rs` (TB) | no topic hits the `unreachable!` arm |
+| `lang_from_browser_tag` | native | `i18n.rs` (TB) | "de-AT" → German, everything else English |
+| `seconds_use_the_local_decimal_separator` | native | `i18n.rs` (TB) | "4.2 s" / "4,2 s" |
+| `keyboard_names_map_to_keys` | native | `keypad.rs` (TB) | digits, Backspace, Enter; nothing else |
+| `progress_and_choices_survive_a_reload` | WASM | `state.rs` (TB) | progress, language and level come back from `localStorage` |
+| `unusable_stored_level_falls_back` | WASM | `state.rs` (TB) | an out-of-range level → default |
 | `refresh_all_counts_corrects_stale_signal` | WASM | `startup.rs` | `refresh_all_topic_counts` updates stale Leptos signals to match recomputed IDB counts |
 | `test_inline_bodies_skip_external_scripts` | Python | `test_csp.py` | only `<script>` elements without `src` are hashed |
 | `test_hash_source_matches_known_value` | Python | `test_csp.py` | sha256 source matches the CSP spec's example |
@@ -274,14 +307,16 @@ scripts/
 ├── hooks/session-start.sh ← provisions web sessions (toolchain, trunk, wasm-pack, search tools, sem/weave)
 └── auto-pr.sh           ← PostToolUse: opens a PR after `git push` (needs an authenticated gh; no-op otherwise)
 tools/
-├── _shared/             ← used by every tool's index.html via Trunk (not a crate)
+├── _shared/             ← shared files, mostly used by each index.html via Trunk (not a crate)
 │   ├── base.css         ← reset, colour tokens (light/dark), header, scrollbar
 │   ├── csp.py           ← Trunk post_build hook: CSP meta with inline-script hashes
 │   ├── test_csp.py      ← its unit tests + landing-page hash check
+│   ├── storage.rs       ← localStorage wrapper, included by crates with #[path]
 │   ├── register-sw.js   ← SW registration snippet (rel="inline")
 │   └── service-worker.js← the one service worker (copy-file into each dist/)
 ├── index.html           ← static landing page, served at /tools/ (copied by deploy.yml)
 ├── tech-event-announce/ ← served at /tools/tech-event-announce/ (same layout as trackit)
+├── trachtenberg/        ← served at /tools/trachtenberg/ (same layout as trackit)
 └── trackit/             ← served at /tools/trackit/
     ├── Cargo.toml
     ├── Trunk.toml
@@ -294,7 +329,7 @@ tools/
 
 To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 `Trunk.toml`, then add `"tools/<name>"` to the `members` list in the root
-`Cargo.toml`.
+`Cargo.toml`, the `ci.yml` matrix, `TOOLS` in `deploy.yml` and a card in `tools/index.html`.
 
 ## Source modules
 
@@ -331,8 +366,23 @@ To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 | `tools/tech-event-announce/src/mastodon.rs` | *Pure.* `grapheme_count`, `mastodon_char_count` (URLs count as `URL_WEIGHT` = 23), `MASTODON_LIMIT` |
 | `tools/tech-event-announce/src/mailto.rs` | *Pure.* `mailto_url` (RFC 6068 percent-encoding) |
 | `tools/tech-event-announce/src/browser.rs` | Clipboard (`write_clipboard`) and Web Share (`share_supported`, `share_text`) |
-| `tools/tech-event-announce/src/storage.rs` | Fail-soft `localStorage` wrapper (`load` / `save`) and `persisted(key)`: a signal saved on every change |
-| `tools/index.html` | Static landing page at `/tools/` linking both tools (no build step; copied into the Pages artifact by `deploy.yml`) |
+| `tools/_shared/storage.rs` | Shared by tech-event-announce and trachtenberg via `#[path = "../../_shared/storage.rs"] mod storage;`: fail-soft `localStorage` wrapper (`load` / `save`) and `persisted(key)`: a signal saved on every change |
+| `tools/trachtenberg/src/app.rs` | `App`: header (back, title, EN/DE switch) and the current `Screen` |
+| `tools/trachtenberg/src/state.rs` | `AppState` (Copy handle in context): screen, language, level, progress; `localStorage` keys; `random_problem`, `topic_name` |
+| `tools/trachtenberg/src/home.rs` | Topic list with stats, mixed practice button, the method's basics |
+| `tools/trachtenberg/src/topic_screen.rs` | Learn / Guided / Drill tabs of one topic |
+| `tools/trachtenberg/src/learn.rs` | Lesson text and a worked example to step through |
+| `tools/trachtenberg/src/guided.rs` | Untimed practice, each digit checked at once |
+| `tools/trachtenberg/src/drill.rs` | Ten timed problems for one topic or mixed (`topic: None`) |
+| `tools/trachtenberg/src/work.rs` | `ProblemView` (digits with highlights), `StepSum` (one step spelled out), `LevelPicker` |
+| `tools/trachtenberg/src/keypad.rs` | On-screen keypad plus the physical keyboard while it is shown |
+| `tools/trachtenberg/src/rules.rs` | *Pure.* The ten rules as data (`RULES`, in learning order) and `Topic` |
+| `tools/trachtenberg/src/steps.rs` | *Pure.* `rule_steps` / `units_tens_steps`: every answer digit with its `Term`s, total, carry and `Mark`s |
+| `tools/trachtenberg/src/answer.rs` | *Pure.* `Entry`: right-to-left input, `first_wrong_step` |
+| `tools/trachtenberg/src/problems.rs` | *Pure.* `Problem`, levels, seeded `Rng`, `pick_topic` (weak topics more often) |
+| `tools/trachtenberg/src/progress.rs` | *Pure.* `Progress` / `TopicStats` (last 20 answers, streaks, `mastered`), JSON with a version |
+| `tools/trachtenberg/src/i18n.rs` | *Pure.* `Lang`, `Texts` (one static per language), the lessons |
+| `tools/index.html` | Static landing page at `/tools/` linking all tools (no build step; copied into the Pages artifact by `deploy.yml`) |
 | `tools/_shared/service-worker.js` | The one service worker, copied into each tool's dist; cache prefix derived from its scope |
 | `tools/_shared/base.css` | Shared reset, colour tokens (light/dark), header bar, scrollbar; loaded before each tool's `style/main.css` |
 | `tools/_shared/register-sw.js` | SW registration snippet, inlined into each `index.html` by Trunk |
@@ -351,7 +401,7 @@ To add a new tool: create `tools/<name>/` with its own `Cargo.toml` and
 | `futures` | 0.3 | `join_all` to issue many IDB requests in one transaction without awaiting each (trackit) |
 | `unicode-segmentation` | 1 | Grapheme counting (tech-event-announce) |
 
-Dependencies used by both tools (leptos, wasm-bindgen, js-sys, web-sys, wasm-bindgen-futures,
+Dependencies used by more than one tool (leptos, serde, serde_json, wasm-bindgen, js-sys, web-sys, wasm-bindgen-futures,
 console_error_panic_hook, wasm-bindgen-test) are declared once in the root `[workspace.dependencies]`;
 the crates use `x = { workspace = true }` (web-sys adds each crate's own `features`).
 
@@ -378,8 +428,9 @@ Each tool is a single-page PWA built with **Leptos** (CSR/WASM) and **Trunk**, a
 under `tools/<name>/` (entry point `src/main.rs`, root component in `src/app.rs`). **trackit** keeps its data
 in IndexedDB (`db.rs`) with its records and counting rules in the pure modules `model.rs` / `topics.rs` /
 `stats_calc.rs` / `backup.rs`; **tech-event-announce** is stateless apart from a
-`localStorage` draft (`storage.rs`) and pure text templates (`templates.rs`). They share only
-the shell in `tools/_shared/` (service worker, base CSS, SW registration). The sections below
+`localStorage` draft and pure text templates (`templates.rs`); **trachtenberg** keeps its
+progress in `localStorage`. They share only `tools/_shared/` (service worker, base CSS, SW
+registration, `storage.rs`). The sections below
 describe trackit unless they say otherwise.
 
 ### Data layer
@@ -470,6 +521,22 @@ The parsing helper `parse_add_param_raw` is pure Rust (no WASM APIs) and is cove
 Single form (date, topic, description) → four output cards (Chat, E-Mail-Betreff, E-Mail-Text, Mastodon), each with "Kopieren"; E-Mail-Text adds a `mailto:` link, Chat/Mastodon add "Teilen" when `navigator.share` exists. The date shows a hint when it is invalid or not a Saturday (it is never blocked).
 
 `localStorage` keys (each a `storage::persisted` signal): `tea.topic`, `tea.descr` (draft, cleared by "Leeren"), `tea.time`, `tea.signature` (the "Einstellungen" section; `Settings::from_inputs` falls back to "14 Uhr" / "sportfloh" for an empty field). The date is not stored; it defaults to the next Saturday.
+
+### trachtenberg
+
+Teaches the Trachtenberg method of multiplication: rules for × 2–9, 11, 12 and the units-and-tens
+method for any two numbers. Each topic has three tabs: Learn, Guided, Drill; "Mixed practice" drills
+the topics practised so far (unlocked from two).
+
+- **One engine:** the rules are rows of data in `rules.rs`; `steps.rs` turns a problem into `Step`s.
+  Lessons, guided checks and drill feedback all render those steps, so a text can disagree with the
+  engine but the numbers cannot. Digits and steps are indexed from the right (0 = last digit).
+- **Texts:** English and German in `i18n.rs`; a new text is a new `Texts` field and must be filled in
+  both statics to compile. Until a language is chosen the browser's is used. The manifest is English.
+- **Progress:** only drill answers count. `localStorage` keys: `trachtenberg.progress` (JSON, see
+  `progress.rs::VERSION`), `trachtenberg.lang`, `trachtenberg.digits` (level 0–3).
+- **Keyboard:** `Keypad` listens on `window` while mounted and takes the focus, so Enter means OK;
+  Enter on a focused control outside the keypad presses that control instead.
 
 ### PWA
 
