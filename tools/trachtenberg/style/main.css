@@ -11,6 +11,17 @@
   --on-mark:       #ffffff;
   /* One digit of a written number; 13 of them fit on a 320 px screen */
   --cell:          min(2rem, 6.4vw);
+  --page-gap:      16px;
+  /* Keypad: its rows, the gaps and padding around them, the home indicator */
+  --key-height:    52px;
+  --key-rows:      4;
+  --key-gap:       8px;
+  --keypad-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --keypad-height: calc(var(--key-rows) * (var(--key-height) + var(--key-gap)) + var(--keypad-bottom));
+}
+/* Landscape phones: two rows of six keys leave room for the problem */
+@media (max-height: 500px) {
+  :root { --key-rows: 2; --key-height: 44px; }
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -35,11 +46,13 @@
   width: 100%;
   max-width: 600px;
   margin: 0 auto;
-  padding: 16px 16px max(24px, env(safe-area-inset-bottom, 24px));
+  padding: var(--page-gap) var(--page-gap) max(24px, env(safe-area-inset-bottom, 24px));
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
+/* The keypad brings its own, so it does not move at the end of the page */
+.app-main:has(.keypad) { padding-bottom: 0; }
 
 button {
   font: inherit;
@@ -223,8 +236,9 @@ summary:focus-visible { outline: 2px solid var(--current); outline-offset: 2px; 
 
 /* ── Guided practice and drill ─────────────────────────────────────────────── */
 .status { display: grid; gap: 10px; justify-items: center; align-content: start; min-height: 2rem; text-align: center; }
-/* Room for a step, so the keypad stays put when one is shown */
-.guided-status { min-height: 9.5rem; }
+/* Scrolled into view, they end above the keypad */
+.status,
+.status button { scroll-margin-bottom: calc(var(--keypad-height) + var(--page-gap)); }
 .status .btn-primary { justify-self: stretch; }
 
 .carry-row { display: flex; align-items: center; justify-content: space-between; min-height: 2rem; font-size: .875rem; color: var(--color-muted); }
@@ -241,17 +255,26 @@ summary:focus-visible { outline: 2px solid var(--current); outline-offset: 2px; 
 .score { font-size: 2.25rem; font-weight: 700; line-height: 1.2; }
 
 /* ── Keypad ────────────────────────────────────────────────────────────────── */
+/* Always at the bottom of the screen: the auto margin pushes it down on short
+ * pages, long ones scroll beneath it. */
 .keypad {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: auto;
+  margin-inline: calc(-1 * var(--page-gap));
+  padding: var(--key-gap) var(--page-gap) var(--keypad-bottom);
+  background: var(--color-bg);
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: var(--key-gap);
   outline: none;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
 }
 .keypad button {
-  min-height: 52px;
+  height: var(--key-height);
   border: none;
   border-radius: 10px;
   background: var(--color-surface);
@@ -260,3 +283,6 @@ summary:focus-visible { outline: 2px solid var(--current); outline-offset: 2px; 
 }
 .keypad button:active:not(:disabled) { background: var(--color-border); }
 .keypad .key-enter { background: var(--color-primary-dark); color: #fff; font-size: 1.125rem; font-weight: 600; }
+@media (max-height: 500px) {
+  .keypad { grid-template-columns: repeat(6, 1fr); }
+}

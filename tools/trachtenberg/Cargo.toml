@@ -14,6 +14,7 @@ web-sys = { workspace = true, features = [
     "Window", "Navigator", "Storage",
     "Document", "Element", "HtmlElement",
     "Event", "EventTarget", "KeyboardEvent", "FocusOptions",
+    "ScrollIntoViewOptions", "ScrollLogicalPosition",
 ] }
 console_error_panic_hook = { workspace = true }
 serde = { workspace = true }
