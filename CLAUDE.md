@@ -20,7 +20,7 @@ cargo clippy --target wasm32-unknown-unknown --all-targets -- -D warnings
 # Run native unit tests (workspace root)
 cargo test --lib
 
-# CSP hook + landing-page hash tests (workspace root)
+# CSP hook, landing-page hash and no-zoom tests (workspace root)
 python3 -m unittest discover -s tools/_shared
 ```
 
@@ -61,7 +61,7 @@ cd tools/trachtenberg && wasm-pack test --headless --chrome          # state.rs,
 ```
 
 Both workflows set up Rust through the composite action `.github/actions/setup-rust` (toolchain +
-Cargo cache, one `cache-key` per job). `ci.yml` runs on PRs: a `lint` job (CSP Python tests, `cargo fmt --check`, clippy, once for the
+Cargo cache, one `cache-key` per job). `ci.yml` runs on PRs: a `lint` job (Python tests, `cargo fmt --check`, clippy, once for the
 workspace) and a `test` job per tool (matrix: native tests via `cargo test --lib -p <tool>`, then
 `wasm-pack test`). Branch protection needs the check names `lint`, `test (trackit)`,
 `test (tech-event-announce)` and `test (trachtenberg)`, so the matrix stays a literal list. `deploy.yml` runs
@@ -69,7 +69,7 @@ workspace) and a `test` job per tool (matrix: native tests via `cargo test --lib
 failing code; it builds, verifies and assembles every tool in its `TOOLS` list, then hands `dist/`
 to `actions/upload-pages-artifact` and `actions/deploy-pages`.
 
-### Current coverage (115 native + 53 WASM + 12 Python tests)
+### Current coverage (115 native + 53 WASM + 14 Python tests)
 
 TEA = tech-event-announce, TB = trachtenberg. The two `storage.rs` tests run in both.
 
@@ -255,6 +255,8 @@ TEA = tech-event-announce, TB = trachtenberg. The two `storage.rs` tests run in 
 | `test_release_build_with_bad_page_fails` | Python | `test_csp.py` | wrong inline-script count → exit 1 with a message |
 | `test_missing_staging_dir_is_a_clean_error` | Python | `test_csp.py` | no `TRUNK_STAGING_DIR` → exit 2, no traceback |
 | `test_landing_without_path_is_a_clean_error` | Python | `test_csp.py` | `--landing` without a path → usage, exit 2 |
+| `test_every_tool_viewport_disables_zoom` | Python | `test_no_zoom.py` | every tool's viewport meta has `maximum-scale=1.0` and `user-scalable=no` |
+| `test_base_css_allows_panning_only` | Python | `test_no_zoom.py` | `base.css` sets `touch-action: pan-x pan-y` on `html` |
 
 ## TDD Workflow
 
@@ -311,6 +313,7 @@ tools/
 │   ├── base.css         ← reset, colour tokens (light/dark), header, scrollbar
 │   ├── csp.py           ← Trunk post_build hook: CSP meta with inline-script hashes
 │   ├── test_csp.py      ← its unit tests + landing-page hash check
+│   ├── test_no_zoom.py  ← viewport meta + touch-action of every tool
 │   ├── storage.rs       ← localStorage wrapper, included by crates with #[path]
 │   ├── register-sw.js   ← SW registration snippet (rel="inline")
 │   └── service-worker.js← the one service worker (copy-file into each dist/)
@@ -543,6 +546,11 @@ the topics practised so far (unlocked from two).
 Each tool's `index.html` → `manifest.json` + `public/icon.svg` (per tool) and
 `../_shared/service-worker.js` (`copy-file` directives), `../_shared/base.css` + `style/main.css`
 (`rel="css"`, hashed) and `../_shared/register-sw.js` (`rel="inline"`).
+
+The tools do not zoom: the viewport meta has `maximum-scale=1.0, user-scalable=no` (Android), and
+`base.css` sets `touch-action: pan-x pan-y` on `html` because iOS Safari ignores those flags for pinch
+zoom. Keep text fields at 16px (`1rem`) or more, or iOS zooms in when they get the focus. The landing
+page stays zoomable.
 
 Service worker (`tools/_shared/service-worker.js`), cache `<tool>-v4`:
 - **navigation**: network-first, cached page as offline fallback (query string ignored, so
