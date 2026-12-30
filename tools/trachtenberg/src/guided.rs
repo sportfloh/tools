@@ -5,6 +5,7 @@ use crate::problems::Problem;
 use crate::rules::Topic;
 use crate::state::AppState;
 use crate::work::{LevelPicker, ProblemView, StepSum};
+use leptos::html::Div;
 use leptos::prelude::*;
 
 /// What to show about the current step.
@@ -58,6 +59,20 @@ pub fn Guided(topic: Topic) -> impl IntoView {
         _ => {}
     });
 
+    // On a small screen the step would open behind the keypad.
+    let status_box = NodeRef::<Div>::new();
+    Effect::new(move |_| {
+        if help.get() != Help::None {
+            request_animation_frame(move || {
+                if let Some(status) = status_box.get_untracked() {
+                    let options = web_sys::ScrollIntoViewOptions::new();
+                    options.set_block(web_sys::ScrollLogicalPosition::Nearest);
+                    status.scroll_into_view_with_scroll_into_view_options(&options);
+                }
+            });
+        }
+    });
+
     let status = move || {
         let t = state.t();
         let Some(step) = step.get() else {
@@ -104,7 +119,7 @@ pub fn Guided(topic: Topic) -> impl IntoView {
                     })}
                 </span>
             </div>
-            <div class="status guided-status" aria-live="polite">{status}</div>
+            <div class="status" node_ref=status_box aria-live="polite">{status}</div>
         </section>
         <Keypad on_key=on_key can_delete=Signal::stored(false) can_enter=finished />
     }

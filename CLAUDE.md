@@ -69,7 +69,7 @@ workspace) and a `test` job per tool (matrix: native tests via `cargo test --lib
 failing code; it builds, verifies and assembles every tool in its `TOOLS` list, then hands `dist/`
 to `actions/upload-pages-artifact` and `actions/deploy-pages`.
 
-### Current coverage (115 native + 53 WASM + 14 Python tests)
+### Current coverage (115 native + 53 WASM + 15 Python tests)
 
 TEA = tech-event-announce, TB = trachtenberg. The two `storage.rs` tests run in both.
 
@@ -257,6 +257,7 @@ TEA = tech-event-announce, TB = trachtenberg. The two `storage.rs` tests run in 
 | `test_landing_without_path_is_a_clean_error` | Python | `test_csp.py` | `--landing` without a path → usage, exit 2 |
 | `test_every_tool_viewport_disables_zoom` | Python | `test_no_zoom.py` | every tool's viewport meta has `maximum-scale=1.0` and `user-scalable=no` |
 | `test_base_css_allows_panning_only` | Python | `test_no_zoom.py` | `base.css` sets `touch-action: pan-x pan-y` on `html` |
+| `test_keypad_sticks_to_the_bottom` | Python | `test_keypad.py` | trachtenberg's `.keypad` is sticky at `bottom: 0` with an auto top margin |
 
 ## TDD Workflow
 
@@ -314,6 +315,7 @@ tools/
 │   ├── csp.py           ← Trunk post_build hook: CSP meta with inline-script hashes
 │   ├── test_csp.py      ← its unit tests + landing-page hash check
 │   ├── test_no_zoom.py  ← viewport meta + touch-action of every tool
+│   ├── test_keypad.py   ← trachtenberg's keypad sticks to the bottom edge
 │   ├── storage.rs       ← localStorage wrapper, included by crates with #[path]
 │   ├── register-sw.js   ← SW registration snippet (rel="inline")
 │   └── service-worker.js← the one service worker (copy-file into each dist/)
@@ -538,6 +540,9 @@ the topics practised so far (unlocked from two).
   both statics to compile. Until a language is chosen the browser's is used. The manifest is English.
 - **Progress:** only drill answers count. `localStorage` keys: `trachtenberg.progress` (JSON, see
   `progress.rs::VERSION`), `trachtenberg.lang`, `trachtenberg.digits` (level 0–3).
+- **Keypad position:** always at the bottom edge of the screen (`position: sticky` + `margin-top: auto`);
+  longer content scrolls beneath it. Its size comes from the `--key-*` tokens, which also keep
+  `.status` clear of it when `guided.rs` scrolls a step into view. Below 500 px height it has two rows.
 - **Keyboard:** `Keypad` listens on `window` while mounted and takes the focus, so Enter means OK;
   Enter on a focused control outside the keypad presses that control instead.
 
